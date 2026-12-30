@@ -1,0 +1,24 @@
+[workspace]
+members = [
+    "crates/zcash-cbom",
+    "crates/zcash-pqc-kat",
+]
+resolver = "2"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.78"
+license = "MIT"
+repository = "https://github.com/easybandz777/zcash-pqc-verify"
+homepage = "https://quantlabusa.dev"
+authors = ["William Tyler Beltz <beltz@quantlabusa.dev>"]
+keywords = ["zcash", "post-quantum", "cbom", "cyclonedx", "cryptography"]
+categories = ["cryptography", "command-line-utilities"]
+
+[workspace.dependencies]
+hex = "0.4"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+sha2 = "0.10"
+toml = "0.8"

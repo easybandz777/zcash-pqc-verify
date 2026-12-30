@@ -1,0 +1,49 @@
+name: CI
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+    branches: ["main"]
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust toolchain (fmt + clippy)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+
+      - name: Run Clippy (deny warnings)
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: Run workspace unit & integration tests
+        run: cargo test --workspace -- --nocapture
+
+      - name: Replay versioned negative corpus (fail-closed)
+        run: cargo run --bin zcash-pqc-kat -- replay corpus/negative/manifest.json
+
+      - name: Generate CycloneDX 1.6 CBOM against pinned librustzcash & Zebra snapshots
+        run: |
+          cargo run --bin zcash-cbom -- scan \
+            examples/upstream_snapshots/librustzcash_8b64dad157_Cargo.toml \
+            --target-repo zcash/librustzcash \
+            --target-commit 8b64dad157 \
+            --corpus-manifest corpus/negative/manifest.json \
+            --out /tmp/cbom_librustzcash.json
+          cargo run --bin zcash-cbom -- scan \
+            examples/upstream_snapshots/zebra_42a0218c69_Cargo.toml \
+            --target-repo ZcashFoundation/zebra \
+            --target-commit 42a0218c69 \
+            --corpus-manifest corpus/negative/manifest.json \
+            --out /tmp/cbom_zebra.json

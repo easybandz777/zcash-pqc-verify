@@ -1,0 +1,140 @@
+{
+  "schema": "zcash.pqc.negative_corpus/1",
+  "corpus_version": "0.1.0-proto",
+  "upstream_repo": "zcash/librustzcash",
+  "upstream_commit": "8b64dad157",
+  "vectors": [
+    {
+      "vector_id": "neg-zip273-001-version-byte",
+      "target_component": "zip273_bonsai_envelope",
+      "mutation_class": "single_byte_version",
+      "description": "Single-bit flip on ZIP 273 envelope version byte (0x01 -> 0x00).",
+      "input_hex": "005a435051323733002000a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a55b4b945a1d97d692",
+      "sha256": "7f3c81d49b7a26f7fcd1da47a77e953799d067a1d1337ff93bf04657e1a04776",
+      "expected_rejection_class": "parse_error",
+      "upstream_commit": "8b64dad157",
+      "reproducer_cmd": "cargo run --bin zcash-pqc-kat -- replay corpus/negative/manifest.json --only neg-zip273-001-version-byte"
+    },
+    {
+      "vector_id": "neg-zip273-002-length-prefix",
+      "target_component": "zip273_bonsai_envelope",
+      "mutation_class": "single_byte_length_prefix",
+      "description": "Single-bit flip on ZIP 273 little-endian payload length prefix (32 -> 33).",
+      "input_hex": "015a435051323733002100a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a55b4b945a1d97d692",
+      "sha256": "eb6b52a5646821e9b389d77fc0c0305fd0733d09ec5c8578b94f419fabf10aaa",
+      "expected_rejection_class": "parse_error",
+      "upstream_commit": "8b64dad157",
+      "reproducer_cmd": "cargo run --bin zcash-pqc-kat -- replay corpus/negative/manifest.json --only neg-zip273-002-length-prefix"
+    },
+    {
+      "vector_id": "neg-zip273-003-domain-separator",
+      "target_component": "zip273_bonsai_envelope",
+      "mutation_class": "single_byte_domain_separator",
+      "description": "Single-bit flip inside ZIP 273 8-byte domain separator.",
+      "input_hex": "015a435050323733002000a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a55b4b945a1d97d692",
+      "sha256": "9f28d2b90bf53927cfcc99994f3a5688883a710087727cc55ed6574f75b8341a",
+      "expected_rejection_class": "verification_or_consensus_error",
+      "upstream_commit": "8b64dad157",
+      "reproducer_cmd": "cargo run --bin zcash-pqc-kat -- replay corpus/negative/manifest.json --only neg-zip273-003-domain-separator"
+    },
+    {
+      "vector_id": "neg-zip273-004-tag-flip",
+      "target_component": "zip273_bonsai_envelope",
+      "mutation_class": "single_byte_tag_flip",
+      "description": "Single-bit flip on final integrity tag byte of valid ZIP 273 envelope.",
+      "input_hex": "015a435051323733002000a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a55b4b945a1d97d693",
+      "sha256": "b76b29a240db3857f01ed0b69addc7ca383a911314cba072f7e0930de31dd6f3",
+      "expected_rejection_class": "verification_or_consensus_error",
+      "upstream_commit": "8b64dad157",
+      "reproducer_cmd": "cargo run --bin zcash-pqc-kat -- replay corpus/negative/manifest.json --only neg-zip273-004-tag-flip"
+    },
+    {
+      "vector_id": "neg-zip273-005-trailing-byte",
+      "target_component": "zip273_bonsai_envelope",
+      "mutation_class": "trailing_garbage",
+      "description": "Appended 1-byte trailing garbage past declared ZIP 273 payload length.",
+      "input_hex": "015a435051323733002000a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a55b4b945a1d97d69200",
+      "sha256": "70015abeafadba20bdca38314c8aafe0ccb9b677e1f5ff7baedd5c3c5d2c2d52",
+      "expected_rejection_class": "parse_error",
+      "upstream_commit": "8b64dad157",
+      "reproducer_cmd": "cargo run --bin zcash-pqc-kat -- replay corpus/negative/manifest.json --only neg-zip273-005-trailing-byte"
+    },
+    {
+      "vector_id": "neg-zip274-001-truncated-sig",
+      "target_component": "zip274_sig_framing",
+      "mutation_class": "truncated_payload",
+      "description": "Valid ZIP 274 framing truncated by 1 byte.",
+      "input_hex": "015a4350513237340040005a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5aee6adc73caecd4",
+      "sha256": "85c4bea2b95a0560d680be5dc4d3b65d0c5deb70452d697c0945defc78a5acdc",
+      "expected_rejection_class": "parse_error",
+      "upstream_commit": "8b64dad157",
+      "reproducer_cmd": "cargo run --bin zcash-pqc-kat -- replay corpus/negative/manifest.json --only neg-zip274-001-truncated-sig"
+    },
+    {
+      "vector_id": "neg-zip274-002-domain-separator",
+      "target_component": "zip274_sig_framing",
+      "mutation_class": "single_byte_domain_separator",
+      "description": "Single-bit flip inside ZIP 274 signature domain separator.",
+      "input_hex": "015a4350513236340040005a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5aee6adc73caecd4f3",
+      "sha256": "e0808637f1c54269ea5b54535818ce60172b352d3d723bcf24af6c4f7f6b1fb7",
+      "expected_rejection_class": "verification_or_consensus_error",
+      "upstream_commit": "8b64dad157",
+      "reproducer_cmd": "cargo run --bin zcash-pqc-kat -- replay corpus/negative/manifest.json --only neg-zip274-002-domain-separator"
+    },
+    {
+      "vector_id": "neg-zip274-003-sig-payload-flip",
+      "target_component": "zip274_sig_framing",
+      "mutation_class": "single_byte_payload_flip",
+      "description": "Single-bit flip inside ZIP 274 signature payload bytes.",
+      "input_hex": "015a4350513237340040005a5a5a5a5a5a5a5a5a5b5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5aee6adc73caecd4f3",
+      "sha256": "398d05a064fbec9b299db36676be3841e12309a2c6fdec773ee058ce0c3843f8",
+      "expected_rejection_class": "verification_or_consensus_error",
+      "upstream_commit": "8b64dad157",
+      "reproducer_cmd": "cargo run --bin zcash-pqc-kat -- replay corpus/negative/manifest.json --only neg-zip274-003-sig-payload-flip"
+    },
+    {
+      "vector_id": "neg-notev2-001-epk-length-prefix",
+      "target_component": "zcash_note_encryption_v2",
+      "mutation_class": "single_byte_length_prefix",
+      "description": "Single-bit flip on note v2 ephemeral key length prefix (32 -> 33).",
+      "input_hex": "025a434e4f544532002100111111111111111111111111111111111111111111111111111111111111111130002222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222228593b2bbd3cc54d2",
+      "sha256": "fd21497240d32c28d1366126c62e6db5979061de2e96e7e86cdee5e3cac0e994",
+      "expected_rejection_class": "parse_error",
+      "upstream_commit": "8b64dad157",
+      "reproducer_cmd": "cargo run --bin zcash-pqc-kat -- replay corpus/negative/manifest.json --only neg-notev2-001-epk-length-prefix"
+    },
+    {
+      "vector_id": "neg-notev2-002-domain-separator",
+      "target_component": "zcash_note_encryption_v2",
+      "mutation_class": "single_byte_domain_separator",
+      "description": "Single-bit flip inside ZCNOTE2 domain separator.",
+      "input_hex": "025a424e4f544532002000111111111111111111111111111111111111111111111111111111111111111130002222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222228593b2bbd3cc54d2",
+      "sha256": "835b981f6dfb5d62611d39f17638cc19c9581009b5b5d877c095f8fb3029bf0b",
+      "expected_rejection_class": "verification_or_consensus_error",
+      "upstream_commit": "8b64dad157",
+      "reproducer_cmd": "cargo run --bin zcash-pqc-kat -- replay corpus/negative/manifest.json --only neg-notev2-002-domain-separator"
+    },
+    {
+      "vector_id": "neg-notev2-003-ciphertext-flip",
+      "target_component": "zcash_note_encryption_v2",
+      "mutation_class": "single_byte_tag_flip",
+      "description": "Single-bit flip inside note v2 ciphertext body.",
+      "input_hex": "025a434e4f544532002000111111111111111111111111111111111111111111111111111111111111111130002222222222232222222222222222222222222222222222222222222222222222222222222222222222222222222222228593b2bbd3cc54d2",
+      "sha256": "67b176f05eac9ce4dc1ae4bf0a5469d2d958484e0d88570ff0744dd64d39694e",
+      "expected_rejection_class": "verification_or_consensus_error",
+      "upstream_commit": "8b64dad157",
+      "reproducer_cmd": "cargo run --bin zcash-pqc-kat -- replay corpus/negative/manifest.json --only neg-notev2-003-ciphertext-flip"
+    },
+    {
+      "vector_id": "neg-notev2-004-trailing-byte",
+      "target_component": "zcash_note_encryption_v2",
+      "mutation_class": "trailing_garbage",
+      "description": "Appended 1-byte trailing garbage after note v2 authentication tag.",
+      "input_hex": "025a434e4f544532002000111111111111111111111111111111111111111111111111111111111111111130002222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222228593b2bbd3cc54d2ff",
+      "sha256": "a2fbd04a4ac9908ac780e70d0f52e1cdb0586a01c5082399ecdf72db8904c8cd",
+      "expected_rejection_class": "parse_error",
+      "upstream_commit": "8b64dad157",
+      "reproducer_cmd": "cargo run --bin zcash-pqc-kat -- replay corpus/negative/manifest.json --only neg-notev2-004-trailing-byte"
+    }
+  ]
+}
