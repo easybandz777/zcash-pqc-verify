@@ -10,11 +10,20 @@ import tomllib
 from collections import defaultdict
 from functools import cache
 from pathlib import Path
+from urllib.parse import parse_qsl, urlsplit
 
 BASE = Path(__file__).resolve().parents[1]
-PINS = BASE / "examples/lock-review/pins.json"
+EXAMPLES = BASE / "examples/lock-review"
+PINS = EXAMPLES / "pins.json"
 OUT = BASE / "target/lock-review"
 CLI = BASE / "target/debug/zcash-cbom"
+CHECKSUM_STATES = (
+    "changed",
+    "unchanged",
+    "unavailable_before",
+    "unavailable_after",
+    "unavailable_both",
+)
 
 
 def need(condition, message):
@@ -54,29 +63,61 @@ def snapshot(pair, side, offline):
     return path
 
 
+def source(row):
+    """Project only the public fields. Compare private query text separately."""
+    src = row.get("source")
+    if src is None:
+        return {"kind": "local"}
+    if src == "registry+https://github.com/rust-lang/crates.io-index":
+        return {
+            "kind": "registry",
+            "registry": "crates.io",
+            "checksum": row["checksum"].lower(),
+        }
+    need(src.startswith("git+https://github.com/"), "Unknown source")
+    git = urlsplit(src.removeprefix("git+"))
+    commit = git.fragment.lower()
+    selector = "default_branch"
+    if git.query:
+        [(selector, value)] = parse_qsl(git.query, strict_parsing=True)
+        if selector == "rev" and value.lower() == commit:
+            selector = "commit"
+        elif selector == "ref" or (
+            selector == "rev"
+            and value.startswith("refs/heads/")
+            and len(value) > len("refs/heads/")
+        ):
+            selector = "branch"
+    return {
+        "kind": "git",
+        "url": git._replace(fragment="", query="").geturl(),
+        "commit": commit,
+        "selector": selector,
+    }
+
+
+def checksum_status(before, after):
+    old, new = before.get("checksum"), after.get("checksum")
+    if old is None:
+        return "unavailable_both" if new is None else "unavailable_before"
+    if new is None:
+        return "unavailable_after"
+    return "unchanged" if old == new else "changed"
+
+
 @cache
 def records(path):
     """Read the fixed sample independently. All package name/version pairs are unique."""
     rows = tomllib.loads(path.read_text(encoding="utf-8"))["package"]
-    origins, links = {}, {}
+    origins, links, queries = {}, {}, {}
     by_name = defaultdict(list)
     for row in rows:
         name = f"{row['name']} {row['version']}"
         need(name not in origins, f"Ambiguous package in {path}")
         by_name[row["name"]].append(name)
-        src = row.get("source")
-        if src is None:
-            origin = "local-unpinned"
-        elif src.startswith("git+https://github.com/"):
-            repo, rev = src.removeprefix("git+https://").rsplit("#", 1)
-            origin = f"{repo.split('?')[0]}@{rev}"
-        else:
-            need(
-                src == "registry+https://github.com/rust-lang/crates.io-index",
-                "Unknown source",
-            )
-            origin = "crates.io@" + row["checksum"]
-        origins[name] = origin
+        origins[name] = source(row)
+        if origins[name]["kind"] == "git":
+            queries[name] = urlsplit(row["source"]).query
     for row in rows:
         deps = set()
         for target in row.get("dependencies", []):
@@ -84,16 +125,34 @@ def records(path):
                 [target] = by_name[target]
             deps.add(target)
         links[f"{row['name']} {row['version']}"] = deps
-    return origins, links
+    return origins, links, queries
 
 
 def check_changes(a, b, report):
-    old, left = records(a)
-    new, right = records(b)
-    changes, groups = [], defaultdict(list)
+    old, left, before_queries = records(a)
+    new, right, after_queries = records(b)
+    changes = []
+    counts = dict.fromkeys(CHECKSUM_STATES, 0)
+    groups = {"same_version_origin_changes": {}, "git_selector_changes": {}}
     for name in sorted(old.keys() & new.keys()):
-        if old[name] != new[name]:
-            groups[old[name], new[name]].append(name)
+        x, y = old[name], new[name]
+        status = checksum_status(x, y)
+        counts[status] += 1
+        if x != y or before_queries.get(name) != after_queries.get(name):
+            same_commit = (
+                x["kind"] == y["kind"] == "git"
+                and x["url"] == y["url"]
+                and x["commit"] == y["commit"]
+            )
+            field = (
+                "git_selector_changes" if same_commit else "same_version_origin_changes"
+            )
+            key = (tuple(x.items()), tuple(y.items()))
+            group = groups[field].setdefault(
+                key,
+                {"before": x, "after": y, "packages": [], "checksum_status": status},
+            )
+            group["packages"].append(name)
         if left[name] != right[name]:
             changes.append(
                 {
@@ -102,25 +161,35 @@ def check_changes(a, b, report):
                     "added": sorted(right[name] - left[name]),
                 }
             )
-    expected_groups = [
-        {"before": x, "after": y, "packages": groups[x, y]} for x, y in sorted(groups)
-    ]
-    need(report["same_version_origin_changes"] == expected_groups, "Origin mismatch")
+    for field, expected in groups.items():
+        ordered = sorted(report[field], key=lambda group: group["packages"])
+        need(ordered == list(expected.values()), f"Incorrect {field}")
+    need(report["checksum_counts"] == counts, "Incorrect checksum counts")
     need(report["dependency_changes"] == changes, "Link mismatch")
-    need(
-        report["removed"] == sorted(old.keys() - new.keys()), "Removed package mismatch"
-    )
-    need(report["added"] == sorted(new.keys() - old.keys()), "Added package mismatch")
+    for field, entries, other in [("removed", old, new), ("added", new, old)]:
+        names = sorted(entries.keys() - other.keys())
+        need(report[field] == names, f"Incorrect {field} packages")
+        need(
+            report[field + "_sources"] == {k: entries[k] for k in names},
+            f"Incorrect {field} sources",
+        )
+    warnings = {}
     for file, side, entries in [(a, "before", old), (b, "after", new)]:
+        warnings[side] = {
+            k: v
+            for k, v in entries.items()
+            if v.get("selector") in ("branch", "default_branch")
+        }
         need(
             report[side + "_sha256"] == digest(file.read_bytes()), "Input hash mismatch"
         )
         need(report[side + "_count"] == len(entries), "Package count mismatch")
+    need(report["branch_warnings"] == warnings, "Incorrect branch warnings")
 
 
 def check_paths(key, root, change, field, result):
     # Derive shortest distances independently using layers of reachable nodes.
-    _, edges = records(key)
+    _, edges, _ = records(key)
     [start] = [x for x in edges if x.split()[0] == root]
     distance = {start: 0}
     level = {start}
@@ -135,8 +204,16 @@ def check_paths(key, root, change, field, result):
     origins = {
         x for group in change["same_version_origin_changes"] for x in group["packages"]
     }
+    selectors = {
+        x for group in change["git_selector_changes"] for x in group["packages"]
+    }
     parents = {x["parent"] for x in change["dependency_changes"]}
-    targets = sorted(origins) + sorted(parents - origins) + change[field]
+    targets = (
+        sorted(origins)
+        + sorted(selectors)
+        + sorted(parents - origins - selectors)
+        + change[field]
+    )
     reached = [x for x in targets if x in distance]
     need(result["root"] == start, "Wrong root")
     need(
@@ -158,9 +235,27 @@ def check_paths(key, root, change, field, result):
     return f"{len(reached)}/{len(targets)}", len(paths)
 
 
+def check_redaction(raw):
+    # The last two are the public synthetic branch sentinel in both encodings.
+    markers = (
+        b"?branch=",
+        b"?ref=",
+        b"?rev=",
+        b"?tag=",
+        b"release%2Fnext",
+        b"release/next",
+    )
+    need(
+        not any(query in raw for query in markers),
+        "Git query leaked into the report",
+    )
+
+
 def run(a, b, *flags):
     raw = subprocess.check_output([CLI, "compare-locks", a, b, *flags])
+    check_redaction(raw)
     result = json.loads(raw)
+    need(result["schema"] == "zcg690.lock-review/0.2", "Unexpected report schema")
     need(
         result["upgrade_support"] == result["binary_provenance"] == "unverified",
         "Unjustified assurance",
@@ -168,10 +263,79 @@ def run(a, b, *flags):
     return raw, result
 
 
+def markdown(a, b, root, report):
+    md = subprocess.check_output(
+        [CLI, "compare-locks", a, b, "--from", root, "--format", "markdown"]
+    )
+    check_redaction(md)
+    need(
+        all(report[side + "_sha256"].encode() in md for side in ("before", "after"))
+        and b"unverified" in md,
+        "Incomplete Markdown",
+    )
+    counts = " | ".join(str(report["checksum_counts"][k]) for k in CHECKSUM_STATES)
+    need(f"| {counts} |".encode() in md.splitlines(), "Incorrect Markdown checksums")
+    need(
+        (b"## Git branch warnings" in md) == any(report["branch_warnings"].values()),
+        "Incorrect Markdown warning section",
+    )
+    sources = list(report["added_sources"].values()) + list(
+        report["removed_sources"].values()
+    )
+    for entries in report["branch_warnings"].values():
+        sources.extend(entries.values())
+    for group in report["same_version_origin_changes"] + report["git_selector_changes"]:
+        sources.extend([group["before"], group["after"]])
+    for entry in sources:
+        for key in ("url", "commit", "registry", "checksum"):
+            if key in entry:
+                need(entry[key].encode() in md, f"Missing {key} in Markdown")
+    return md
+
+
+def check_zignal(report, reach, md):
+    [move] = report["same_version_origin_changes"]
+    need(
+        report["before_count"] == report["after_count"] == 644
+        and not (report["added"] or report["removed"] or report["dependency_changes"])
+        and len(move["packages"]) == 14
+        and move["checksum_status"] == "unavailable_both"
+        and report["checksum_counts"]["unchanged"] == 629
+        and report["checksum_counts"]["unavailable_both"] == 15
+        and not any(report["branch_warnings"].values())
+        and all(x["reachable_origin_changes"] == 14 for x in reach.values()),
+        "Zignal case 01 no longer matches the documented observations",
+    )
+    need(md == (EXAMPLES / "zignal.md").read_bytes(), "Stale Zignal example")
+
+
+def check_reviewer_example():
+    a, b = (EXAMPLES / f"reviewer-{side}.lock" for side in ("before", "after"))
+    root = "wallet-demo"
+    for left, right in [(a, b), (b, a)]:
+        _, report = run(left, right, "--from", root)
+        check_changes(left, right, report)
+        need(
+            report["checksum_counts"]["changed"] == 1
+            and len(report["git_selector_changes"]) == 1
+            and len(report["branch_warnings"]["after" if left == a else "before"]) == 1,
+            "Synthetic example lost its changed checksum or branch control",
+        )
+        reach = report["reachability"]
+        check_paths(left, root, report, "removed", reach["before"])
+        check_paths(right, root, report, "added", reach["after"])
+        md = markdown(left, right, root, report)
+        if left == a:
+            need(
+                md == (EXAMPLES / "reviewer.md").read_bytes(), "Stale reviewer example"
+            )
+
+
 def controls(files):
     with tempfile.TemporaryDirectory(dir=OUT) as tmp:
-        annotated = Path(tmp) / "Cargo.lock"
         for file in files:
+            # records() caches by path, so each control needs a distinct name.
+            annotated = Path(tmp) / file.name
             annotated.write_bytes(b"# Replay control\n" + file.read_bytes())
             for second, label in [
                 (file, "identical_lockfiles"),
@@ -179,18 +343,7 @@ def controls(files):
             ]:
                 _, report = run(file, second)
                 need(report["review"] == label, "Wrong file control label")
-                need(
-                    not any(
-                        report[key]
-                        for key in (
-                            "added",
-                            "removed",
-                            "dependency_changes",
-                            "same_version_origin_changes",
-                        )
-                    ),
-                    "Invented change",
-                )
+                check_changes(file, second, report)
 
 
 def main():
@@ -225,14 +378,9 @@ def main():
         right, m = check_paths(b, root, report, "added", reach["after"])
         count += n + m
         (OUT / f"pair-{i:02}.json").write_bytes(data)
-        md = subprocess.check_output(
-            [CLI, "compare-locks", a, b, "--from", root, "--format", "markdown"]
-        )
-        need(
-            all(pair[k]["sha256"].encode() in md for k in ("before", "after"))
-            and b"unverified" in md,
-            "Incomplete Markdown",
-        )
+        md = markdown(a, b, root, report)
+        if i == 1:
+            check_zignal(report, reach, md)
         need(
             digest(md) == pair["rooted_md_sha256"], f"Unexpected Markdown for case {i}"
         )
@@ -242,9 +390,13 @@ def main():
         )
     need((len(pairs), len(files), count) == (12, 19, 242), "Study totals changed")
     controls(files.values())
+    check_reviewer_example()
     print("## Cargo lockfile replay\n")
     print(
         f"Both directions matched for {len(pairs)} pairs. Checked {count} shortest paths and {2 * len(files)} file controls.\n"
+    )
+    print(
+        "The separate synthetic reviewer example passed in both directions. Both published Markdown examples matched byte for byte.\n"
     )
     print(
         "| Pair | Repository | Selected package | Before | After | Paths checked |\n|---|---|---|---:|---:|---:|"

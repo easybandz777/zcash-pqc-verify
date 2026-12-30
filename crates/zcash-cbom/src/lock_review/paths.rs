@@ -27,14 +27,20 @@ impl Reachability {
             .iter()
             .flat_map(|g| g.packages.iter())
             .collect::<Set<_>>();
+        let selectors = report
+            .git_selector_changes
+            .iter()
+            .flat_map(|g| g.packages.iter())
+            .collect::<Set<_>>();
         let parents = report
             .dependency_changes
             .iter()
             .map(|p| &p.parent)
+            .filter(|p| !selectors.contains(p))
             .collect::<Set<_>>();
         Ok(Self {
-            before: paths(a, root, &origins, &parents, &report.removed)?,
-            after: paths(b, root, &origins, &parents, &report.added)?,
+            before: paths(a, root, &origins, &selectors, &parents, &report.removed)?,
+            after: paths(b, root, &origins, &selectors, &parents, &report.added)?,
         })
     }
 }
@@ -43,6 +49,7 @@ fn paths(
     snapshot: &Snapshot,
     from: &str,
     origins: &Set<&String>,
+    selectors: &Set<&String>,
     parents: &Set<&String>,
     packages: &[String],
 ) -> Result<Paths> {
@@ -78,6 +85,7 @@ fn paths(
     let targets = origins
         .iter()
         .copied()
+        .chain(selectors.iter().copied())
         .chain(parents.difference(origins).copied())
         .chain(packages);
     for target in targets {

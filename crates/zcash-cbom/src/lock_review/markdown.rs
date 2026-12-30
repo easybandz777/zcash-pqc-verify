@@ -1,5 +1,42 @@
-use super::Report;
+use super::{source::Selector, Change, Checksum, Map, Report, Source};
 use std::fmt::{self, Display, Formatter};
+
+impl Display for Source {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Local => write!(f, "Local record · no source pin or package checksum"),
+            Self::Registry { registry, checksum } => {
+                write!(f, "`{registry}` · SHA-256 `{checksum}`")
+            }
+            Self::Git {
+                url,
+                commit,
+                selector,
+            } => {
+                let kind = match selector {
+                    Selector::Branch => "named branch",
+                    Selector::DefaultBranch => "default branch",
+                    Selector::Tag => "tag",
+                    Selector::Rev => "other revision",
+                    Selector::Commit => "exact commit",
+                };
+                write!(f, "`{url}` · {kind} · resolved `{commit}`")
+            }
+        }
+    }
+}
+
+impl Display for Checksum {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::Changed => "changed",
+            Self::Unchanged => "unchanged",
+            Self::UnavailableBefore => "unavailable before",
+            Self::UnavailableAfter => "unavailable after",
+            Self::UnavailableBoth => "unavailable on both sides",
+        })
+    }
+}
 
 fn packages(f: &mut Formatter<'_>, label: &str, items: &[String]) -> fmt::Result {
     if items.is_empty() {
@@ -8,20 +45,54 @@ fn packages(f: &mut Formatter<'_>, label: &str, items: &[String]) -> fmt::Result
     writeln!(f, "- {label} ({})  `{}`", items.len(), items.join("`, `"))
 }
 
+fn sources(f: &mut Formatter<'_>, label: &str, items: &Map<String, Source>) -> fmt::Result {
+    for (package, source) in items {
+        writeln!(f, "- **{label}** · `{package}` · {source}")?;
+    }
+    Ok(())
+}
+
+fn changes(f: &mut Formatter<'_>, groups: &[Change]) -> fmt::Result {
+    for group in groups {
+        if let [package] = group.packages.as_slice() {
+            writeln!(f, "### `{package}`\n")?;
+        } else {
+            packages(f, "Packages", &group.packages)?;
+        }
+        writeln!(f, "- Before · {}", group.before)?;
+        writeln!(f, "- After · {}", group.after)?;
+        writeln!(f, "- Package checksum · **{}**\n", group.checksum_status)?;
+    }
+    Ok(())
+}
+
 impl Display for Report {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
-        let origins: usize = self
-            .same_version_origin_changes
-            .iter()
-            .map(|g| g.packages.len())
-            .sum();
+        let count = |items: &[Change]| items.iter().map(|g| g.packages.len()).sum::<usize>();
         writeln!(f, "# Cargo dependency review\n")?;
-        writeln!(f, "{} → {} packages. {} added, {} removed, {} retained with a changed origin, {} retained with changed links.\n",
-            self.before_count, self.after_count, self.added.len(), self.removed.len(),
-            origins, self.dependency_changes.len())?;
+        writeln!(
+            f,
+            "**{} → {} packages** · {} added · {} removed\n",
+            self.before_count,
+            self.after_count,
+            self.added.len(),
+            self.removed.len()
+        )?;
+        writeln!(f, "| Same version, new origin | Same commit, new selector | Changed direct dependencies |")?;
+        writeln!(f, "|---:|---:|---:|")?;
+        writeln!(
+            f,
+            "| {} | {} | {} |\n",
+            count(&self.same_version_origin_changes),
+            count(&self.git_selector_changes),
+            self.dependency_changes.len()
+        )?;
         let prompt = match self.review {
             "review_origin" => {
                 "Confirm the new source or checksum with the release owner. Check the build record."
+            }
+            "review_git_selector" => {
+                "Check how a future Cargo update will select the Git revision."
             }
             "review_packages" => "Review the packages entering and leaving the resolution.",
             "review_links" => "Check which target or feature uses the changed direct dependencies.",
@@ -32,6 +103,43 @@ impl Display for Report {
         };
         writeln!(f, "{prompt}\n")?;
         writeln!(f, "**Upgrade support and shipped binary contents remain unverified.** Lockfiles can include optional, platform-specific and test dependencies.\n")?;
+        let warnings = &self.branch_warnings;
+        if !warnings.before.is_empty() || !warnings.after.is_empty() {
+            writeln!(f, "## Git branch warnings\n")?;
+            writeln!(f, "Each entry below tracks a branch. Its lockfile records the exact commit, which may change on a future update. Branch names are omitted.\n")?;
+            sources(f, "Before", &warnings.before)?;
+            sources(f, "After", &warnings.after)?;
+            writeln!(f)?;
+        } else {
+            writeln!(
+                f,
+                "No named or default Git branch selectors detected in either lockfile.\n"
+            )?;
+        }
+        writeln!(f, "## Package checksums\n")?;
+        writeln!(f, "These counts compare recorded checksums for matching names and versions. No package contents were downloaded or verified.\n")?;
+        writeln!(f, "| Changed | Unchanged | Unavailable before only | Unavailable after only | Unavailable on both sides |")?;
+        writeln!(f, "|---:|---:|---:|---:|---:|")?;
+        let totals = &self.checksum_counts;
+        writeln!(
+            f,
+            "| {} | {} | {} | {} | {} |\n",
+            totals[&Checksum::Changed],
+            totals[&Checksum::Unchanged],
+            totals[&Checksum::UnavailableBefore],
+            totals[&Checksum::UnavailableAfter],
+            totals[&Checksum::UnavailableBoth]
+        )?;
+
+        if !self.same_version_origin_changes.is_empty() {
+            writeln!(f, "## Same version, changed origin\n")?;
+            changes(f, &self.same_version_origin_changes)?;
+        }
+        if !self.git_selector_changes.is_empty() {
+            writeln!(f, "## Same commit, changed Git selector\n")?;
+            writeln!(f, "The selector text changed. Private values are omitted, so the displayed types may match.\n")?;
+            changes(f, &self.git_selector_changes)?;
+        }
         if let Some(reach) = &self.reachability {
             writeln!(f, "## Paths from the selected package\n")?;
             for (label, side) in [("Before", &reach.before), ("After", &reach.after)] {
@@ -44,22 +152,10 @@ impl Display for Report {
                 writeln!(f)?;
             }
         }
-        if !self.same_version_origin_changes.is_empty() {
-            writeln!(f, "## Same version, changed origin\n")?;
-            for group in &self.same_version_origin_changes {
-                writeln!(
-                    f,
-                    "- Before  `{}`\n- After  `{}`",
-                    group.before, group.after
-                )?;
-                packages(f, "Packages", &group.packages)?;
-                writeln!(f)?;
-            }
-        }
         if !self.removed.is_empty() || !self.added.is_empty() {
             writeln!(f, "## Package names and versions\n")?;
-            packages(f, "Removed", &self.removed)?;
-            packages(f, "Added", &self.added)?;
+            sources(f, "Removed", &self.removed_sources)?;
+            sources(f, "Added", &self.added_sources)?;
             writeln!(f)?;
         }
         if !self.dependency_changes.is_empty() {

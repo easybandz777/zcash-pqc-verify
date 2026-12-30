@@ -137,10 +137,13 @@ fn malformed_and_unsupported() {
 }
 
 #[test]
-fn omit_query() {
+fn detect_private_branch_edits_without_printing_the_query() {
     let record = git("a", "owner/lib", 'a');
     let r = check(&record, &record.replace("stable", "local-private-label"));
-    assert_eq!(r.review, "review_unmodeled_bytes");
+    assert_eq!(r.review, "review_git_selector");
+    assert!(r.same_version_origin_changes.is_empty());
+    assert_eq!(r.git_selector_changes[0].packages, ["a 1.0.0"]);
+    assert!(!r.to_string().contains("local-private-label"));
     assert!(!serde_json::to_string(&r)
         .unwrap()
         .contains("local-private-label"))
@@ -211,4 +214,93 @@ fn reject_repeated_prefix_and_accept_exact_qualified_ids() {
     );
     let snapshot = load(&(entry + &pack("app", "1", &format!("dependencies=['{id}']")))).unwrap();
     assert!(snapshot.packages["app 1"].deps.contains("lib 1.0.0"));
+}
+
+#[test]
+fn git_selector_and_resolved_revision_are_independent() {
+    use super::source::Selector;
+    let commit = "a".repeat(40);
+    for (query, kind, warning) in [
+        ("", Selector::DefaultBranch, true),
+        ("?branch=release%2Fnext", Selector::Branch, true),
+        ("?ref=stable", Selector::Branch, true),
+        ("?rev=refs/heads/live", Selector::Branch, true),
+        ("?rev=refs%2fheads%2Fnext", Selector::Branch, true),
+        ("?tag=release", Selector::Tag, false),
+        ("?rev=refs%2Fpull%2F493%2Fhead", Selector::Rev, false),
+        ("?rev=refs/tags/release", Selector::Rev, false),
+        ("?rev=aaaaaaa", Selector::Rev, false),
+        ("?rev=release", Selector::Rev, false),
+        (&format!("?rev={commit}"), Selector::Commit, false),
+    ] {
+        let data = git("engine", "org/code", 'a').replace("?branch=stable", query);
+        let snapshot = load(&data).unwrap();
+        let origin = &snapshot.packages["engine 1.0.0"].origin;
+        assert!(
+            matches!(
+                origin, Source::Git { selector, commit: resolved, .. }
+                    if *selector == kind && *resolved == commit
+            ),
+            "{query}"
+        );
+        assert_eq!(origin.uses_branch(), warning, "{query}");
+    }
+}
+
+#[test]
+fn refuse_ambiguous_or_incomplete_git_selectors() {
+    let base = git("engine", "org/code", 'a');
+    for query in [
+        "?branch=",
+        "?branch",
+        "?branch=first&tag=second",
+        "?rev=refs%2Fheads%2F",
+        "?branch=first&branch=second",
+        "?tag=a?rev=b",
+        "?token=private",
+        "?",
+    ] {
+        assert!(
+            load(&base.replace("?branch=stable", query)).is_err(),
+            "{query}"
+        );
+    }
+}
+
+#[test]
+fn selector_and_edge_change_count_as_one_reachable_package() {
+    let root = pack("app", "1", "dependencies=['engine']");
+    let a = root + &pack("peer", "1", "") + &git("engine", "org/code", 'a');
+    let b = a.replace("?branch=stable", "?tag=stable") + "dependencies=['peer']\n";
+    let (a, b) = (load(&a).unwrap(), load(&b).unwrap());
+    let report = compare(&a, &b);
+    assert_eq!(report.git_selector_changes.len(), 1);
+    assert_eq!(report.dependency_changes.len(), 1);
+    let reach = Reachability::new(&a, &b, &report, "app").unwrap();
+    for side in [reach.before, reach.after] {
+        assert_eq!(
+            (side.changed, side.reachable, side.reachable_origin_changes),
+            (1, 1, 0)
+        );
+        assert_eq!(side.paths, vec![vec!["app 1", "engine 1.0.0"]]);
+    }
+}
+
+#[test]
+fn checksum_case_and_missing_values_do_not_invent_changes() {
+    let entry = pack(
+        "a",
+        "1",
+        &format!("source='{REGISTRY}'\nchecksum='{}'", "a".repeat(64)),
+    );
+    let after = entry.replace(&"a".repeat(64), &"A".repeat(64));
+    let report = check(&entry, &after);
+    assert_eq!(report.checksum_counts[&Checksum::Unchanged], 1);
+    assert_eq!(report.checksum_counts[&Checksum::Changed], 0);
+    assert!(report.same_version_origin_changes.is_empty());
+    for bad in ["x".repeat(64), "a".repeat(63), "a".repeat(65)] {
+        assert!(load(&entry.replace(&"a".repeat(64), &bad)).is_err());
+    }
+    let extra = format!("checksum='{}'\n", "a".repeat(64));
+    assert!(load(&(git("engine", "org/code", 'a') + &extra)).is_err());
 }
