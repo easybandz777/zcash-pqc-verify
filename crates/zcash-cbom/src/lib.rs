@@ -20,6 +20,7 @@ use uuid::Uuid;
 
 mod graph;
 pub mod hygiene;
+pub mod lock_review;
 
 const ROOT: &str = "workspace";
 

@@ -1,0 +1,30 @@
+# Synthetic comparison fixture. All Git sources and revisions are fictional.
+version = 4
+
+[[package]]
+name = "wallet-demo"
+version = "0.1.0"
+dependencies = [
+ "wallet-sync",
+ "zcash_protocol",
+]
+
+[[package]]
+name = "wallet-sync"
+version = "0.1.0"
+dependencies = [
+ "zcash_client_backend",
+]
+
+[[package]]
+name = "zcash_client_backend"
+version = "0.25.0"
+source = "git+https://github.com/example/sdk-fork?rev=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb#bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+dependencies = [
+ "zcash_protocol",
+]
+
+[[package]]
+name = "zcash_protocol"
+version = "0.9.0"
+source = "git+https://github.com/example/sdk-fork?rev=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb#bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"

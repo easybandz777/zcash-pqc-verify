@@ -14,22 +14,39 @@ struct Lock {
 }
 
 #[derive(Deserialize)]
-struct Package {
-    name: String,
-    version: String,
-    source: Option<String>,
+pub(super) struct Package {
+    pub(super) name: String,
+    pub(super) version: String,
+    pub(super) source: Option<String>,
+    pub(super) checksum: Option<String>,
     #[serde(default)]
-    dependencies: Vec<String>,
+    pub(super) dependencies: Vec<String>,
 }
 
 impl Package {
+    pub(super) fn key(&self) -> String {
+        format!("{} {}", self.name, self.version)
+    }
+
     fn id(&self) -> String {
-        let base = format!("{} {}", self.name, self.version);
+        let base = self.key();
         match &self.source {
             Some(source) => format!("{base} ({source})"),
             None => base,
         }
     }
+}
+
+pub(super) fn package_index(package: &[Package]) -> BTreeMap<String, BTreeSet<usize>> {
+    // Cargo omits the version or source only when the shorter ID is unambiguous.
+    let mut index: BTreeMap<String, BTreeSet<usize>> = BTreeMap::new();
+    for (i, p) in package.iter().enumerate() {
+        let versioned = p.key();
+        for key in [p.name.clone(), versioned, p.id()] {
+            index.entry(key).or_default().insert(i);
+        }
+    }
+    index
 }
 
 pub(super) fn resolve(src: &str) -> Result<(Vec<CdxComponent>, Vec<Dependency>), String> {
@@ -39,21 +56,14 @@ pub(super) fn resolve(src: &str) -> Result<(Vec<CdxComponent>, Vec<Dependency>),
         return Err("empty Cargo.lock".into());
     }
     package.sort_by_cached_key(Package::id);
-    // Cargo omits the version or source only when the shorter ID is unambiguous.
-    let mut index: BTreeMap<String, BTreeSet<usize>> = BTreeMap::new();
-    for (i, p) in package.iter().enumerate() {
-        let versioned = format!("{} {}", p.name, p.version);
-        for key in [p.name.clone(), versioned, p.id()] {
-            index.entry(key).or_default().insert(i);
-        }
-    }
+    let index = package_index(&package);
     let mut components = Vec::new();
     let mut locals = BTreeSet::new();
     let mut seen = BTreeSet::new();
     for p in &package {
         let mut component = CdxComponent::new(&p.name, &p.version);
         if let Some(source) = &p.source {
-            if index[&format!("{} {}", p.name, p.version)].len() > 1 {
+            if index[&p.key()].len() > 1 {
                 let digest = hex::encode(Sha256::digest(source.as_bytes()));
                 component.bom_ref.push_str(&format!("#{digest}"));
             }
