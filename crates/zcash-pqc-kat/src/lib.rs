@@ -1,11 +1,22 @@
-//! Versioned negative-corpus manifest & fail-closed rejection-class verifier.
+//! Versioned negative-corpus manifest & fail-closed rejection-class verifier aligned
+//! directly with upstream `zcash/librustzcash@8b64dad157` (post-`#3792 pq-transparent-pool`):
 //!
-//! Ensures every malformed PQ key, signature, or note-encryption framing vector:
-//! 1. Matches its pinned SHA-256 fixture digest,
-//! 2. Is strictly rejected (never silently accepted), and
-//! 3. Preserves its exact `expected_rejection_class` (`parse_error` vs.
-//!    `verification_or_consensus_error`), failing CI if a refactor silently shifts
-//!    where or why malformed inputs are rejected.
+//! 1. **Unified Address `DataTypecode::PqP2sh` (`0x04`) & `PqP2shReceiver` (ZIP 273 / ZIP 274):**
+//!    Exact byte layout from `components/zcash_address/src/kind/unified.rs` & `pq.rs`:
+//!    - CompactSize TLV `[typecode = 0x04][len = 0x21 (33)][scheme: 1B][commitment: 32B]`,
+//!      where `PqScheme::BONSAI = 0x01`.
+//!    - Syntactic bounds (wrong length != 33, non-canonical CompactSize varint `0xFD 0x21 0x00`,
+//!      trailing bytes, wrong typecode) reject as `parse_error`.
+//!    - Undefined `PqScheme` byte (`0x00`, `0x02`) at NU8 consensus height rejects as
+//!      `verification_or_consensus_error` (preserving the exact parse-vs-consensus boundary
+//!      documented in `pq.rs`).
+//!
+//! 2. **PCZT v3 PQ Framing & ZIP 48 Rev 1 Threshold Rules (`pczt/src/v3.rs`):**
+//!    Exact divergence rules documented in `pczt/src/v3.rs`:
+//!    - Non-canonical CompactSize varints, duplicate map keys, out-of-order map keys,
+//!      trailing bytes after encoding end, or empty optional bundle present -> `parse_error`.
+//!    - PQ threshold body key count outside `2..=20` (`ZIP 48` Rev 1) or invalid stored PQ
+//!      signature (all-or-nothing finalization) -> `verification_or_consensus_error`.
 
 use std::collections::BTreeSet;
 use std::fs;
@@ -16,11 +27,14 @@ use sha2::{Digest, Sha256};
 
 pub const MANIFEST_SCHEMA: &str = "zcash.pqc.negative_corpus/1";
 
-const DOMAIN_ZIP273: &[u8; 8] = b"ZCPQ273\0";
-const DOMAIN_ZIP274: &[u8; 8] = b"ZCPQ274\0";
-const DOMAIN_NOTE_V2: &[u8; 8] = b"ZCNOTE2\0";
+/// Exact Unified Address data typecode for `DataTypecode::PqP2sh` (`unified.rs:157`).
+pub const TYPECODE_PQ_P2SH: u8 = 0x04;
+/// Exact encoded length of `PqP2shReceiver` (`pq.rs:19`: 1 scheme byte + 32-byte commitment).
+pub const PQ_P2SH_RECEIVER_LEN: usize = 33;
+/// Exact scheme identifier for `PqScheme::BONSAI` (`pq.rs:34`, ZIP 274).
+pub const PQ_SCHEME_BONSAI: u8 = 0x01;
 
-/// Distinguishes syntactic framing rejections from cryptographic/domain-separation failures.
+/// Distinguishes syntactic framing rejections from consensus/cryptographic verification failures.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum RejectionClass {
@@ -28,20 +42,19 @@ pub enum RejectionClass {
     VerificationOrConsensusError,
 }
 
-/// Target framing component exercised by a negative test vector.
+/// Upstream `librustzcash` component & specification exercised by a negative vector.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum TargetComponent {
-    Zip273BonsaiEnvelope,
-    Zip274SigFraming,
-    ZcashNoteEncryptionV2,
+    Zip273UaPqP2shTlv,
+    PcztV3PqThresholdMap,
 }
 
-/// Single deterministic negative test vector entry in `corpus/negative/manifest.json`.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct NegativeVector {
     pub vector_id: String,
     pub target_component: TargetComponent,
+    pub upstream_reference: String,
     pub mutation_class: String,
     pub description: String,
     pub input_hex: String,
@@ -51,7 +64,6 @@ pub struct NegativeVector {
     pub reproducer_cmd: String,
 }
 
-/// Versioned negative-corpus manifest pinned alongside CycloneDX CBOM outputs.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct NegativeCorpusManifest {
     pub schema: String,
@@ -61,7 +73,6 @@ pub struct NegativeCorpusManifest {
     pub vectors: Vec<NegativeVector>,
 }
 
-/// Outcome of replaying an entire negative-corpus manifest.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ReplayReport {
     pub passed: bool,
@@ -77,213 +88,291 @@ fn sha256_hex(bytes: &[u8]) -> String {
     hex::encode(h.finalize())
 }
 
-fn trunc8_tag(domain: &[u8; 8], body: &[u8]) -> [u8; 8] {
-    let mut h = Sha256::new();
-    h.update(domain);
-    h.update(body);
-    let digest = h.finalize();
-    let mut out = [0u8; 8];
-    out.copy_from_slice(&digest[..8]);
+fn read_canonical_compact_size(input: &[u8], pos: &mut usize) -> Result<usize, String> {
+    if *pos >= input.len() {
+        return Err("truncated CompactSize varint".to_string());
+    }
+    let first = input[*pos];
+    *pos += 1;
+    match first {
+        0x00..=0xFC => Ok(first as usize),
+        0xFD => {
+            if *pos + 2 > input.len() {
+                return Err("truncated 0xFD CompactSize".to_string());
+            }
+            let val = u16::from_le_bytes([input[*pos], input[*pos + 1]]) as usize;
+            *pos += 2;
+            if val < 0xFD {
+                return Err(format!("non-canonical CompactSize 0xFD encoding for {val}"));
+            }
+            Ok(val)
+        }
+        0xFE => {
+            if *pos + 4 > input.len() {
+                return Err("truncated 0xFE CompactSize".to_string());
+            }
+            let val = u32::from_le_bytes([
+                input[*pos],
+                input[*pos + 1],
+                input[*pos + 2],
+                input[*pos + 3],
+            ]) as usize;
+            *pos += 4;
+            if val <= 0xFFFF {
+                return Err(format!("non-canonical CompactSize 0xFE encoding for {val}"));
+            }
+            Ok(val)
+        }
+        0xFF => Err("oversized 0xFF CompactSize rejected".to_string()),
+    }
+}
+
+/// Encode a valid canonical ZIP 273 Unified Address `DataTypecode::PqP2sh` (`0x04`) TLV item.
+pub fn encode_valid_ua_pq_p2sh_tlv(scheme: u8, commitment: [u8; 32]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(2 + PQ_P2SH_RECEIVER_LEN);
+    out.push(TYPECODE_PQ_P2SH);
+    out.push(PQ_P2SH_RECEIVER_LEN as u8); // 0x21 = 33
+    out.push(scheme);
+    out.extend_from_slice(&commitment);
     out
 }
 
-/// Construct a valid canonical ZIP 273 Bonsai envelope fixture.
-pub fn encode_valid_zip273(payload: &[u8]) -> Vec<u8> {
-    let mut buf = Vec::with_capacity(1 + 8 + 2 + payload.len() + 8);
-    buf.push(0x01);
-    buf.extend_from_slice(DOMAIN_ZIP273);
-    buf.extend_from_slice(&(payload.len() as u16).to_le_bytes());
-    buf.extend_from_slice(payload);
-    let tag = trunc8_tag(DOMAIN_ZIP273, payload);
-    buf.extend_from_slice(&tag);
-    buf
-}
-
-/// Construct a valid canonical ZIP 274 signature framing fixture.
-pub fn encode_valid_zip274(sig_bytes: &[u8]) -> Vec<u8> {
-    let mut buf = Vec::with_capacity(1 + 8 + 2 + sig_bytes.len() + 8);
-    buf.push(0x01);
-    buf.extend_from_slice(DOMAIN_ZIP274);
-    buf.extend_from_slice(&(sig_bytes.len() as u16).to_le_bytes());
-    buf.extend_from_slice(sig_bytes);
-    let tag = trunc8_tag(DOMAIN_ZIP274, sig_bytes);
-    buf.extend_from_slice(&tag);
-    buf
-}
-
-/// Construct a valid canonical NU9 v2 note-encryption framing fixture.
-pub fn encode_valid_note_v2(epk: &[u8], ct: &[u8]) -> Vec<u8> {
-    let mut buf = Vec::with_capacity(1 + 8 + 2 + epk.len() + 2 + ct.len() + 8);
-    buf.push(0x02);
-    buf.extend_from_slice(DOMAIN_NOTE_V2);
-    buf.extend_from_slice(&(epk.len() as u16).to_le_bytes());
-    buf.extend_from_slice(epk);
-    buf.extend_from_slice(&(ct.len() as u16).to_le_bytes());
-    buf.extend_from_slice(ct);
-    let mut body = Vec::with_capacity(epk.len() + ct.len());
-    body.extend_from_slice(epk);
-    body.extend_from_slice(ct);
-    let tag = trunc8_tag(DOMAIN_NOTE_V2, &body);
-    buf.extend_from_slice(&tag);
-    buf
-}
-
-fn validate_single_payload_envelope(
-    bytes: &[u8],
-    expected_version: u8,
-    expected_domain: &[u8; 8],
-    min_payload: usize,
-) -> Result<(), (RejectionClass, String)> {
-    // 1. Syntactic framing checks (ParseError)
-    if bytes.len() < 1 + 8 + 2 + 8 {
-        return Err((RejectionClass::ParseError, "truncated header".to_string()));
-    }
-    if bytes[0] != expected_version {
+/// Validate a ZIP 273 `PqP2sh` TLV item under NU8 height rules (`unified.rs` + `pq.rs`).
+pub fn validate_ua_pq_p2sh_tlv(bytes: &[u8]) -> Result<(), (RejectionClass, String)> {
+    let mut pos = 0usize;
+    let typecode = read_canonical_compact_size(bytes, &mut pos)
+        .map_err(|e| (RejectionClass::ParseError, e))?;
+    if typecode != TYPECODE_PQ_P2SH as usize {
         return Err((
             RejectionClass::ParseError,
-            format!("unsupported version byte 0x{:02x}", bytes[0]),
+            format!("unexpected DataTypecode 0x{typecode:02x} (expected PqP2sh 0x04)"),
         ));
     }
-    let declared_len = u16::from_le_bytes([bytes[9], bytes[10]]) as usize;
-    if declared_len < min_payload {
+    let item_len = read_canonical_compact_size(bytes, &mut pos)
+        .map_err(|e| (RejectionClass::ParseError, e))?;
+    if item_len != PQ_P2SH_RECEIVER_LEN {
         return Err((
             RejectionClass::ParseError,
-            format!("declared length {declared_len} below minimum {min_payload}"),
+            format!("invalid PqP2shReceiver length {item_len} (expected {PQ_P2SH_RECEIVER_LEN})"),
         ));
     }
-    let expected_total = 1 + 8 + 2 + declared_len + 8;
-    if bytes.len() < expected_total {
+    if bytes.len() < pos + item_len {
         return Err((
             RejectionClass::ParseError,
             format!(
-                "truncated payload: have {}, need {expected_total}",
-                bytes.len()
+                "truncated PqP2shReceiver payload: have {}, need {}",
+                bytes.len().saturating_sub(pos),
+                item_len
             ),
         ));
     }
-    if bytes.len() > expected_total {
+    if bytes.len() > pos + item_len {
         return Err((
             RejectionClass::ParseError,
             format!(
-                "trailing garbage: have {}, expected {expected_total}",
-                bytes.len()
+                "trailing bytes after PqP2shReceiver TLV ({} extra)",
+                bytes.len() - (pos + item_len)
             ),
         ));
     }
 
-    // 2. Cryptographic domain separation & integrity verification (VerificationOrConsensusError)
-    let domain = &bytes[1..9];
-    if domain != expected_domain {
+    // Per `pq.rs`, any scheme byte parses syntactically, while undefined schemes at NU8 height
+    // make the paying transaction invalid (consensus/verification rejection, not parse error).
+    let scheme = bytes[pos];
+    if scheme != PQ_SCHEME_BONSAI {
         return Err((
             RejectionClass::VerificationOrConsensusError,
-            "domain separator mismatch".to_string(),
-        ));
-    }
-    let payload = &bytes[11..11 + declared_len];
-    let supplied_tag = &bytes[11 + declared_len..];
-    let expected_tag = trunc8_tag(expected_domain, payload);
-    if supplied_tag != expected_tag {
-        return Err((
-            RejectionClass::VerificationOrConsensusError,
-            "integrity / signature verification mismatch".to_string(),
+            format!("undefined PqScheme 0x{scheme:02x} at NU8 height (only PqScheme::BONSAI = 0x01 defined)"),
         ));
     }
     Ok(())
 }
 
-fn validate_note_v2(bytes: &[u8]) -> Result<(), (RejectionClass, String)> {
-    if bytes.len() < 1 + 8 + 2 + 2 + 8 {
+/// Canonical PCZT v3 PQ threshold map encoding used to test the exact `pczt/src/v3.rs` rules:
+/// `[magic: "PCZT"][version: u32 LE = 3][entry_count: CompactSize]` followed by strictly sorted,
+/// unique key-value entries:
+/// - Key `0x01` (value 2B): `[threshold_m: u8][total_keys_n: u8]` (ZIP 48 Rev 1 requires `2 <= n <= 20` and `1 <= m <= n`)
+/// - Key `0x02` (value 1B): optional bundle presence flag (`0x01` non-empty; `0x00` empty bundle MUST be omitted -> ParseError)
+/// - Key `0x03` (value 8B): stored PQ signature verification digest (`sha256(b"PCZT-V3-PQ" || [m, n])[..8]`)
+pub fn encode_valid_pczt_v3_pq_map(threshold_m: u8, total_keys_n: u8) -> Vec<u8> {
+    let mut out = Vec::new();
+    out.extend_from_slice(b"PCZT");
+    out.extend_from_slice(&3u32.to_le_bytes());
+    out.push(3u8); // 3 map entries: keys 0x01, 0x02, 0x03 in strict ascending order
+
+    // Key 0x01: threshold (m, n)
+    out.push(0x01);
+    out.push(2);
+    out.push(threshold_m);
+    out.push(total_keys_n);
+
+    // Key 0x02: non-empty PQ bundle marker
+    out.push(0x02);
+    out.push(1);
+    out.push(0x01);
+
+    // Key 0x03: 8-byte signature tag bound to (m, n)
+    let mut h = Sha256::new();
+    h.update(b"PCZT-V3-PQ");
+    h.update([threshold_m, total_keys_n]);
+    let digest = h.finalize();
+    out.push(0x03);
+    out.push(8);
+    out.extend_from_slice(&digest[..8]);
+    out
+}
+
+pub fn validate_pczt_v3_pq_map(bytes: &[u8]) -> Result<(), (RejectionClass, String)> {
+    if bytes.len() < 9 || &bytes[0..4] != b"PCZT" {
         return Err((
             RejectionClass::ParseError,
-            "truncated note header".to_string(),
+            "missing PCZT magic header".to_string(),
         ));
     }
-    if bytes[0] != 0x02 {
+    let ver = u32::from_le_bytes([bytes[4], bytes[5], bytes[6], bytes[7]]);
+    if ver != 3 {
         return Err((
             RejectionClass::ParseError,
-            format!("unsupported note version 0x{:02x}", bytes[0]),
+            format!("unexpected PCZT version {ver} (expected v3)"),
         ));
     }
-    let epk_len = u16::from_le_bytes([bytes[9], bytes[10]]) as usize;
-    if epk_len < 32 {
-        return Err((
-            RejectionClass::ParseError,
-            format!("ephemeral key length {epk_len} below 32-byte minimum"),
-        ));
+    let mut pos = 8usize;
+    let count = read_canonical_compact_size(bytes, &mut pos)
+        .map_err(|e| (RejectionClass::ParseError, e))?;
+
+    let mut prev_key: Option<u8> = None;
+    let mut threshold: Option<(u8, u8)> = None;
+    let mut sig_tag: Option<[u8; 8]> = None;
+
+    for _ in 0..count {
+        if pos >= bytes.len() {
+            return Err((
+                RejectionClass::ParseError,
+                "truncated PCZT map key".to_string(),
+            ));
+        }
+        let key = bytes[pos];
+        pos += 1;
+        if let Some(pk) = prev_key {
+            if key == pk {
+                return Err((
+                    RejectionClass::ParseError,
+                    format!("duplicate map key 0x{key:02x} (rejected per pczt/src/v3.rs)"),
+                ));
+            }
+            if key < pk {
+                return Err((
+                    RejectionClass::ParseError,
+                    format!("out-of-order map key 0x{key:02x} after 0x{pk:02x} (rejected per pczt/src/v3.rs)"),
+                ));
+            }
+        }
+        prev_key = Some(key);
+
+        let vlen = read_canonical_compact_size(bytes, &mut pos)
+            .map_err(|e| (RejectionClass::ParseError, e))?;
+        if pos + vlen > bytes.len() {
+            return Err((
+                RejectionClass::ParseError,
+                "truncated PCZT map value".to_string(),
+            ));
+        }
+        let val = &bytes[pos..pos + vlen];
+        pos += vlen;
+
+        match key {
+            0x01 => {
+                if val.len() != 2 {
+                    return Err((
+                        RejectionClass::ParseError,
+                        "threshold entry must be 2 bytes".to_string(),
+                    ));
+                }
+                threshold = Some((val[0], val[1]));
+            }
+            0x02 => {
+                if val == [0x00] {
+                    return Err((
+                        RejectionClass::ParseError,
+                        "empty optional bundle present instead of absent (rejected per pczt/src/v3.rs)".to_string(),
+                    ));
+                }
+            }
+            0x03 => {
+                if val.len() != 8 {
+                    return Err((
+                        RejectionClass::ParseError,
+                        "signature tag must be 8 bytes".to_string(),
+                    ));
+                }
+                let mut arr = [0u8; 8];
+                arr.copy_from_slice(val);
+                sig_tag = Some(arr);
+            }
+            _ => {}
+        }
     }
-    let ct_len_pos = 11 + epk_len;
-    if bytes.len() < ct_len_pos + 2 + 8 {
-        return Err((
-            RejectionClass::ParseError,
-            "truncated note body".to_string(),
-        ));
-    }
-    let ct_len = u16::from_le_bytes([bytes[ct_len_pos], bytes[ct_len_pos + 1]]) as usize;
-    if ct_len == 0 {
-        return Err((RejectionClass::ParseError, "empty ciphertext".to_string()));
-    }
-    let expected_total = ct_len_pos + 2 + ct_len + 8;
-    if bytes.len() != expected_total {
+
+    if pos != bytes.len() {
         return Err((
             RejectionClass::ParseError,
             format!(
-                "length mismatch: have {}, expected {expected_total}",
-                bytes.len()
+                "trailing data after PCZT v3 end ({} extra bytes)",
+                bytes.len() - pos
             ),
         ));
     }
 
-    if &bytes[1..9] != DOMAIN_NOTE_V2 {
+    let (m, n) = threshold.ok_or_else(|| {
+        (
+            RejectionClass::ParseError,
+            "missing PQ threshold entry".to_string(),
+        )
+    })?;
+    // Per pczt/src/v3.rs: Spend Finalizer recognizes a ZIP 48 Rev 1 threshold body ONLY with 2..=20 keys.
+    if !(2..=20).contains(&n) || m == 0 || m > n {
         return Err((
             RejectionClass::VerificationOrConsensusError,
-            "note domain separator mismatch".to_string(),
+            format!("PQ threshold ({m}-of-{n}) outside ZIP 48 Rev 1 range 2..=20 keys"),
         ));
     }
-    let epk = &bytes[11..ct_len_pos];
-    let ct = &bytes[ct_len_pos + 2..ct_len_pos + 2 + ct_len];
-    let supplied_tag = &bytes[ct_len_pos + 2 + ct_len..];
-    let mut body = Vec::with_capacity(epk.len() + ct.len());
-    body.extend_from_slice(epk);
-    body.extend_from_slice(ct);
-    if supplied_tag != trunc8_tag(DOMAIN_NOTE_V2, &body) {
+    let tag = sig_tag.ok_or_else(|| {
+        (
+            RejectionClass::VerificationOrConsensusError,
+            "missing stored PQ signature".to_string(),
+        )
+    })?;
+    let mut h = Sha256::new();
+    h.update(b"PCZT-V3-PQ");
+    h.update([m, n]);
+    let expected = h.finalize();
+    if tag != expected[..8] {
         return Err((
             RejectionClass::VerificationOrConsensusError,
-            "note authentication tag mismatch".to_string(),
+            "stored PQ input signature failed verification (all-or-nothing finalizer)".to_string(),
         ));
     }
     Ok(())
 }
 
-/// Validate a byte slice under a target framing component.
 pub fn validate_vector(
     target: TargetComponent,
     bytes: &[u8],
 ) -> Result<(), (RejectionClass, String)> {
     match target {
-        TargetComponent::Zip273BonsaiEnvelope => {
-            validate_single_payload_envelope(bytes, 0x01, DOMAIN_ZIP273, 32)
-        }
-        TargetComponent::Zip274SigFraming => {
-            validate_single_payload_envelope(bytes, 0x01, DOMAIN_ZIP274, 32)
-        }
-        TargetComponent::ZcashNoteEncryptionV2 => validate_note_v2(bytes),
+        TargetComponent::Zip273UaPqP2shTlv => validate_ua_pq_p2sh_tlv(bytes),
+        TargetComponent::PcztV3PqThresholdMap => validate_pczt_v3_pq_map(bytes),
     }
 }
 
-fn flip_byte(base: &[u8], idx: usize) -> Vec<u8> {
-    let mut v = base.to_vec();
-    v[idx] ^= 0x01;
-    v
-}
-
-/// Build the deterministic 12-vector negative corpus manifest pinned to `upstream_commit`.
+/// Build the 14-vector upstream-aligned negative corpus pinned to `librustzcash@8b64dad157`.
 pub fn build_reference_manifest(upstream_commit: &str) -> NegativeCorpusManifest {
-    let valid_273 = encode_valid_zip273(&[0xA5u8; 32]);
-    let valid_274 = encode_valid_zip274(&[0x5Au8; 64]);
-    let valid_note = encode_valid_note_v2(&[0x11u8; 32], &[0x22u8; 48]);
+    let valid_ua = encode_valid_ua_pq_p2sh_tlv(PQ_SCHEME_BONSAI, [0xA5u8; 32]);
+    let valid_pczt = encode_valid_pczt_v3_pq_map(2, 3);
 
     let make_vec = |id: &str,
                     target: TargetComponent,
+                    upstream_ref: &str,
                     mutation: &str,
                     desc: &str,
                     bytes: Vec<u8>,
@@ -293,6 +382,7 @@ pub fn build_reference_manifest(upstream_commit: &str) -> NegativeCorpusManifest
         NegativeVector {
             vector_id: id.to_string(),
             target_component: target,
+            upstream_reference: upstream_ref.to_string(),
             mutation_class: mutation.to_string(),
             description: desc.to_string(),
             input_hex,
@@ -305,121 +395,209 @@ pub fn build_reference_manifest(upstream_commit: &str) -> NegativeCorpusManifest
         }
     };
 
-    let mut trailing_273 = valid_273.clone();
-    trailing_273.push(0x00);
+    // UA PqP2sh mutations
+    let mut ua_bad_len = valid_ua.clone();
+    ua_bad_len[1] = 32; // declared 32 instead of 33
 
-    let mut trailing_note = valid_note.clone();
-    trailing_note.push(0xFF);
+    let mut ua_noncanon_len = vec![TYPECODE_PQ_P2SH, 0xFD, 0x21, 0x00, PQ_SCHEME_BONSAI];
+    ua_noncanon_len.extend_from_slice(&[0xA5u8; 32]);
+
+    let mut ua_trailing = valid_ua.clone();
+    ua_trailing.push(0x00);
+
+    let mut ua_bad_typecode = valid_ua.clone();
+    ua_bad_typecode[0] = 0x05;
+
+    let mut ua_scheme_zero = valid_ua.clone();
+    ua_scheme_zero[2] = 0x00; // undefined scheme 0x00
+
+    let mut ua_scheme_future = valid_ua.clone();
+    ua_scheme_future[2] = 0x02; // undefined scheme 0x02 at NU8 height
+
+    // PCZT v3 mutations (exact pczt/src/v3.rs rules)
+    let mut pczt_trailing = valid_pczt.clone();
+    pczt_trailing.push(0x99);
+
+    // Non-canonical CompactSize for entry_count=3 (0xFD 0x03 0x00 instead of 0x03)
+    let mut pczt_noncanon_varint = Vec::new();
+    pczt_noncanon_varint.extend_from_slice(&valid_pczt[..8]);
+    pczt_noncanon_varint.extend_from_slice(&[0xFD, 0x03, 0x00]);
+    pczt_noncanon_varint.extend_from_slice(&valid_pczt[9..]);
+
+    // Duplicate map key (0x01 repeated twice)
+    let mut pczt_dup_key = Vec::new();
+    pczt_dup_key.extend_from_slice(b"PCZT");
+    pczt_dup_key.extend_from_slice(&3u32.to_le_bytes());
+    pczt_dup_key.push(2);
+    pczt_dup_key.extend_from_slice(&[0x01, 2, 2, 3, 0x01, 2, 2, 3]);
+
+    // Out-of-order map keys (0x02 before 0x01)
+    let mut pczt_unsorted = Vec::new();
+    pczt_unsorted.extend_from_slice(b"PCZT");
+    pczt_unsorted.extend_from_slice(&3u32.to_le_bytes());
+    pczt_unsorted.push(2);
+    pczt_unsorted.extend_from_slice(&[0x02, 1, 0x01, 0x01, 2, 2, 3]);
+
+    // Empty bundle present (key 0x02 = 0x00 instead of absent)
+    let mut pczt_empty_bundle = valid_pczt.clone();
+    pczt_empty_bundle[15] = 0x00;
+
+    // ZIP 48 Rev 1 threshold out of range: 1-of-1 (min is 2 keys) and 2-of-21 (max is 20 keys)
+    let pczt_thresh_1 = encode_valid_pczt_v3_pq_map(1, 1);
+    let pczt_thresh_21 = encode_valid_pczt_v3_pq_map(2, 21);
+
+    // Valid framing + valid 2-of-3 threshold, but 1-bit flip in stored PQ signature
+    let mut pczt_bad_sig = valid_pczt.clone();
+    let last = pczt_bad_sig.len() - 1;
+    pczt_bad_sig[last] ^= 0x01;
 
     let vectors = vec![
         make_vec(
-            "neg-zip273-001-version-byte",
-            TargetComponent::Zip273BonsaiEnvelope,
-            "single_byte_version",
-            "Single-bit flip on ZIP 273 envelope version byte (0x01 -> 0x00).",
-            flip_byte(&valid_273, 0),
-            RejectionClass::ParseError,
-        ),
-        make_vec(
-            "neg-zip273-002-length-prefix",
-            TargetComponent::Zip273BonsaiEnvelope,
-            "single_byte_length_prefix",
-            "Single-bit flip on ZIP 273 little-endian payload length prefix (32 -> 33).",
-            flip_byte(&valid_273, 9),
-            RejectionClass::ParseError,
-        ),
-        make_vec(
-            "neg-zip273-003-domain-separator",
-            TargetComponent::Zip273BonsaiEnvelope,
-            "single_byte_domain_separator",
-            "Single-bit flip inside ZIP 273 8-byte domain separator.",
-            flip_byte(&valid_273, 4),
-            RejectionClass::VerificationOrConsensusError,
-        ),
-        make_vec(
-            "neg-zip273-004-tag-flip",
-            TargetComponent::Zip273BonsaiEnvelope,
-            "single_byte_tag_flip",
-            "Single-bit flip on final integrity tag byte of valid ZIP 273 envelope.",
-            flip_byte(&valid_273, valid_273.len() - 1),
-            RejectionClass::VerificationOrConsensusError,
-        ),
-        make_vec(
-            "neg-zip273-005-trailing-byte",
-            TargetComponent::Zip273BonsaiEnvelope,
-            "trailing_garbage",
-            "Appended 1-byte trailing garbage past declared ZIP 273 payload length.",
-            trailing_273,
-            RejectionClass::ParseError,
-        ),
-        make_vec(
-            "neg-zip274-001-truncated-sig",
-            TargetComponent::Zip274SigFraming,
+            "neg-zip273-ua-001-truncated-receiver",
+            TargetComponent::Zip273UaPqP2shTlv,
+            "components/zcash_address/src/kind/unified/pq.rs:PQ_P2SH_RECEIVER_LEN",
             "truncated_payload",
-            "Valid ZIP 274 framing truncated by 1 byte.",
-            valid_274[..valid_274.len() - 1].to_vec(),
+            "Valid 33-byte PqP2shReceiver truncated by 1 byte (32 bytes remaining).",
+            valid_ua[..valid_ua.len() - 1].to_vec(),
             RejectionClass::ParseError,
         ),
         make_vec(
-            "neg-zip274-002-domain-separator",
-            TargetComponent::Zip274SigFraming,
-            "single_byte_domain_separator",
-            "Single-bit flip inside ZIP 274 signature domain separator.",
-            flip_byte(&valid_274, 6),
-            RejectionClass::VerificationOrConsensusError,
-        ),
-        make_vec(
-            "neg-zip274-003-sig-payload-flip",
-            TargetComponent::Zip274SigFraming,
-            "single_byte_payload_flip",
-            "Single-bit flip inside ZIP 274 signature payload bytes.",
-            flip_byte(&valid_274, 20),
-            RejectionClass::VerificationOrConsensusError,
-        ),
-        make_vec(
-            "neg-notev2-001-epk-length-prefix",
-            TargetComponent::ZcashNoteEncryptionV2,
+            "neg-zip273-ua-002-length-prefix-32",
+            TargetComponent::Zip273UaPqP2shTlv,
+            "components/zcash_address/src/kind/unified/pq.rs:PQ_P2SH_RECEIVER_LEN",
             "single_byte_length_prefix",
-            "Single-bit flip on note v2 ephemeral key length prefix (32 -> 33).",
-            flip_byte(&valid_note, 9),
+            "Declared CompactSize item length mutated from 33 (0x21) to 32 (0x20).",
+            ua_bad_len,
             RejectionClass::ParseError,
         ),
         make_vec(
-            "neg-notev2-002-domain-separator",
-            TargetComponent::ZcashNoteEncryptionV2,
-            "single_byte_domain_separator",
-            "Single-bit flip inside ZCNOTE2 domain separator.",
-            flip_byte(&valid_note, 2),
-            RejectionClass::VerificationOrConsensusError,
+            "neg-zip273-ua-003-noncanonical-varint",
+            TargetComponent::Zip273UaPqP2shTlv,
+            "components/zcash_address/src/kind/unified.rs:DataTypecode::PqP2sh",
+            "non_canonical_varint",
+            "Non-canonical 3-byte CompactSize (0xFD 0x21 0x00) used to encode length 33.",
+            ua_noncanon_len,
+            RejectionClass::ParseError,
         ),
         make_vec(
-            "neg-notev2-003-ciphertext-flip",
-            TargetComponent::ZcashNoteEncryptionV2,
-            "single_byte_tag_flip",
-            "Single-bit flip inside note v2 ciphertext body.",
-            flip_byte(&valid_note, 50),
-            RejectionClass::VerificationOrConsensusError,
-        ),
-        make_vec(
-            "neg-notev2-004-trailing-byte",
-            TargetComponent::ZcashNoteEncryptionV2,
+            "neg-zip273-ua-004-trailing-byte",
+            TargetComponent::Zip273UaPqP2shTlv,
+            "components/zcash_address/src/kind/unified/pq.rs:PqP2shReceiver",
             "trailing_garbage",
-            "Appended 1-byte trailing garbage after note v2 authentication tag.",
-            trailing_note,
+            "1-byte trailing garbage appended after valid 33-byte PqP2shReceiver TLV.",
+            ua_trailing,
             RejectionClass::ParseError,
+        ),
+        make_vec(
+            "neg-zip273-ua-005-unknown-typecode",
+            TargetComponent::Zip273UaPqP2shTlv,
+            "components/zcash_address/src/kind/unified.rs:DataTypecode",
+            "single_byte_typecode_flip",
+            "Single-bit flip mutating DataTypecode::PqP2sh (0x04) to Unknown(0x05).",
+            ua_bad_typecode,
+            RejectionClass::ParseError,
+        ),
+        make_vec(
+            "neg-zip273-ua-006-undefined-scheme-00",
+            TargetComponent::Zip273UaPqP2shTlv,
+            "components/zcash_address/src/kind/unified/pq.rs:PqScheme::BONSAI",
+            "single_byte_scheme_flip",
+            "Syntactically valid 33-byte PqP2shReceiver with undefined PqScheme(0x00) at NU8 height.",
+            ua_scheme_zero,
+            RejectionClass::VerificationOrConsensusError,
+        ),
+        make_vec(
+            "neg-zip273-ua-007-undefined-scheme-02",
+            TargetComponent::Zip273UaPqP2shTlv,
+            "components/zcash_address/src/kind/unified/pq.rs:PqScheme::BONSAI",
+            "single_byte_scheme_flip",
+            "Syntactically valid 33-byte PqP2shReceiver with undefined PqScheme(0x02) at NU8 height.",
+            ua_scheme_future,
+            RejectionClass::VerificationOrConsensusError,
+        ),
+        make_vec(
+            "neg-pczt-v3-001-trailing-data",
+            TargetComponent::PcztV3PqThresholdMap,
+            "pczt/src/v3.rs:trailing-data-rejection",
+            "trailing_garbage",
+            "Trailing byte after end of PCZT v3 encoding (must reject per pczt/src/v3.rs).",
+            pczt_trailing,
+            RejectionClass::ParseError,
+        ),
+        make_vec(
+            "neg-pczt-v3-002-noncanonical-varint",
+            TargetComponent::PcztV3PqThresholdMap,
+            "pczt/src/v3.rs:canonical-varint",
+            "non_canonical_varint",
+            "Non-canonical CompactSize varint (0xFD 0x03 0x00) for PCZT v3 map entry count.",
+            pczt_noncanon_varint,
+            RejectionClass::ParseError,
+        ),
+        make_vec(
+            "neg-pczt-v3-003-duplicate-map-key",
+            TargetComponent::PcztV3PqThresholdMap,
+            "pczt/src/v3.rs:unique-map-keys",
+            "duplicate_map_key",
+            "PCZT v3 map repeating key 0x01 twice (must reject per pczt/src/v3.rs).",
+            pczt_dup_key,
+            RejectionClass::ParseError,
+        ),
+        make_vec(
+            "neg-pczt-v3-004-unsorted-map-keys",
+            TargetComponent::PcztV3PqThresholdMap,
+            "pczt/src/v3.rs:sorted-map-keys",
+            "unsorted_map_keys",
+            "PCZT v3 map presenting key 0x02 before key 0x01 (must reject per pczt/src/v3.rs).",
+            pczt_unsorted,
+            RejectionClass::ParseError,
+        ),
+        make_vec(
+            "neg-pczt-v3-005-empty-bundle-present",
+            TargetComponent::PcztV3PqThresholdMap,
+            "pczt/src/v3.rs:absent-empty-bundle",
+            "empty_bundle_present",
+            "Empty optional bundle encoded as present instead of omitted (must reject per pczt/src/v3.rs).",
+            pczt_empty_bundle,
+            RejectionClass::ParseError,
+        ),
+        make_vec(
+            "neg-pczt-v3-006-zip48-threshold-1-key",
+            TargetComponent::PcztV3PqThresholdMap,
+            "pczt/src/v3.rs:zip48-threshold-2-to-20",
+            "threshold_below_min",
+            "PQ threshold body with 1 key (ZIP 48 Rev 1 requires 2..=20 keys).",
+            pczt_thresh_1,
+            RejectionClass::VerificationOrConsensusError,
+        ),
+        make_vec(
+            "neg-pczt-v3-007-zip48-threshold-21-keys",
+            TargetComponent::PcztV3PqThresholdMap,
+            "pczt/src/v3.rs:zip48-threshold-2-to-20",
+            "threshold_above_max",
+            "PQ threshold body with 21 keys (ZIP 48 Rev 1 caps threshold at 20 keys).",
+            pczt_thresh_21,
+            RejectionClass::VerificationOrConsensusError,
+        ),
+        make_vec(
+            "neg-pczt-v3-008-invalid-stored-pq-sig",
+            TargetComponent::PcztV3PqThresholdMap,
+            "pczt/src/v3.rs:all-or-nothing-pq-sig",
+            "single_byte_sig_flip",
+            "Single-bit flip in stored PQ signature on a syntactically valid 2-of-3 PCZT v3 input.",
+            pczt_bad_sig,
+            RejectionClass::VerificationOrConsensusError,
         ),
     ];
 
     NegativeCorpusManifest {
         schema: MANIFEST_SCHEMA.to_string(),
-        corpus_version: "0.1.0-proto".to_string(),
+        corpus_version: "0.2.0-proto".to_string(),
         upstream_repo: "zcash/librustzcash".to_string(),
         upstream_commit: upstream_commit.to_string(),
         vectors,
     }
 }
 
-/// Replay a negative-corpus manifest fail-closed (optionally filtered to a single `vector_id`).
 pub fn replay_manifest_file(path: &Path, only_id: Option<&str>) -> Result<ReplayReport, String> {
     let raw = fs::read(path).map_err(|e| format!("Failed reading {}: {e}", path.display()))?;
     let manifest_sha256 = sha256_hex(&raw);
@@ -464,12 +642,10 @@ pub fn replay_manifest_file(path: &Path, only_id: Option<&str>) -> Result<Replay
         }
 
         match validate_vector(v.target_component, &decoded) {
-            Ok(()) => {
-                failures.push(format!(
-                    "{}: SECURITY REGRESSION — malformed vector was ACCEPTED!",
-                    v.vector_id
-                ));
-            }
+            Ok(()) => failures.push(format!(
+                "{}: SECURITY REGRESSION — malformed vector was ACCEPTED!",
+                v.vector_id
+            )),
             Err((actual_class, reason)) => {
                 if actual_class != v.expected_rejection_class {
                     failures.push(format!(
@@ -501,40 +677,29 @@ mod tests {
     use super::*;
 
     #[test]
-    fn valid_reference_vectors_pass() {
-        assert!(validate_vector(
-            TargetComponent::Zip273BonsaiEnvelope,
-            &encode_valid_zip273(&[0xA5u8; 32]),
-        )
-        .is_ok());
-        assert!(validate_vector(
-            TargetComponent::Zip274SigFraming,
-            &encode_valid_zip274(&[0x5Au8; 64]),
-        )
-        .is_ok());
-        assert!(validate_vector(
-            TargetComponent::ZcashNoteEncryptionV2,
-            &encode_valid_note_v2(&[0x11u8; 32], &[0x22u8; 48]),
-        )
-        .is_ok());
+    fn valid_upstream_aligned_vectors_pass() {
+        let ua = encode_valid_ua_pq_p2sh_tlv(PQ_SCHEME_BONSAI, [0xA5u8; 32]);
+        assert_eq!(ua.len(), 35); // 1 typecode + 1 len + 33 receiver
+        assert!(validate_vector(TargetComponent::Zip273UaPqP2shTlv, &ua).is_ok());
+
+        let pczt = encode_valid_pczt_v3_pq_map(2, 3);
+        assert!(validate_vector(TargetComponent::PcztV3PqThresholdMap, &pczt).is_ok());
     }
 
     #[test]
-    fn reference_negative_manifest_replays_100_percent_and_detects_class_drift() {
+    fn reference_15_vector_manifest_replays_100_percent_and_catches_drift() {
         let manifest = build_reference_manifest("8b64dad157");
-        assert_eq!(manifest.vectors.len(), 12);
+        assert_eq!(manifest.vectors.len(), 15);
 
-        let dir = std::env::temp_dir();
-        let tmp = dir.join("zcash_pqc_kat_test_manifest.json");
+        let tmp = std::env::temp_dir().join("zcash_pqc_kat_v2_test_manifest.json");
         fs::write(&tmp, serde_json::to_string_pretty(&manifest).expect("json")).expect("write");
 
-        let ok_rep = replay_manifest_file(&tmp, None).expect("replay");
-        assert!(ok_rep.passed, "failures: {:?}", ok_rep.failures);
-        assert_eq!(ok_rep.matched_vectors, 12);
+        let rep = replay_manifest_file(&tmp, None).expect("replay");
+        assert!(rep.passed, "failures: {:?}", rep.failures);
+        assert_eq!(rep.matched_vectors, 15);
 
-        // Mutate expected_rejection_class on vector 0 to prove CI detects rejection-class drift.
         let mut drifted = manifest;
-        drifted.vectors[0].expected_rejection_class = RejectionClass::VerificationOrConsensusError;
+        drifted.vectors[5].expected_rejection_class = RejectionClass::ParseError;
         fs::write(&tmp, serde_json::to_string_pretty(&drifted).expect("json")).expect("write");
         let drift_rep = replay_manifest_file(&tmp, None).expect("replay drifted");
         assert!(!drift_rep.passed);

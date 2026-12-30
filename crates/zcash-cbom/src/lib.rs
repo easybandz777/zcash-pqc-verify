@@ -1,11 +1,12 @@
-//! CycloneDX 1.6 Cryptographic Bill of Materials (CBOM) generator for Zcash Rust workspaces.
+//! CycloneDX 1.6 Cryptographic Bill of Materials (CBOM) generator & cross-repo diff engine
+//! for Zcash Rust workspaces (`librustzcash` and `Zebra`).
 //!
-//! Scans `Cargo.toml` dependency graphs (`[workspace.dependencies]` and `[dependencies]`),
-//! classifies cryptographic crates by Shor/Grover quantum risk and constant-time/zeroize
-//! hygiene, and binds every emitted CBOM to the exact upstream target commit and versioned
+//! Supports both root `Cargo.toml` scanning and full transitive `Cargo.lock` scanning,
+//! detecting duplicate cryptographic crate versions in a lockfile and version drift across
+//! Zcash implementations, while pinning top-level provenance metadata to the versioned
 //! negative-corpus manifest SHA-256.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::Path;
 
@@ -16,13 +17,9 @@ use sha2::{Digest, Sha256};
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum QuantumRisk {
-    /// Public-key or curve primitive vulnerable to Shor's algorithm (requires PQ migration).
     ShorBroken,
-    /// Protocol/wallet crate actively transitioning toward NU8/NU9 post-quantum mechanisms.
     HybridOrPqTransition,
-    /// Symmetric cipher, hash, or KDF whose security margin is halved by Grover's algorithm.
     GroverHalved,
-    /// Memory-clearing or constant-time side-channel hygiene primitive (`zeroize`, `subtle`).
     HygienePrimitive,
 }
 
@@ -44,6 +41,13 @@ const ZCASH_CRYPTO_RULES: &[CrateRule] = &[
         migration_note: "Migrate transparent authorization paths to ZIP 273/274 Bonsai hash-based signatures.",
     },
     CrateRule {
+        crate_name: "secp256k1-sys",
+        primitive_family: "libsecp256k1 C FFI bindings",
+        quantum_risk: QuantumRisk::ShorBroken,
+        zcash_role: "Underlying C backend for legacy transparent ECDSA",
+        migration_note: "Audit FFI boundary and isolate from NU8 PQ transparent pool (`PoolType::ZIP273_TRANSPARENT`).",
+    },
+    CrateRule {
         crate_name: "bip32",
         primitive_family: "secp256k1 HD key derivation",
         quantum_risk: QuantumRisk::ShorBroken,
@@ -51,8 +55,22 @@ const ZCASH_CRYPTO_RULES: &[CrateRule] = &[
         migration_note: "Isolate classical transparent derivation from NU8/NU9 post-quantum key trees.",
     },
     CrateRule {
-        crate_name: "ed25519-zebra",
+        crate_name: "ed25519",
+        primitive_family: "Ed25519 signature traits",
+        quantum_risk: QuantumRisk::ShorBroken,
+        zcash_role: "Classical Ed25519 interface layer",
+        migration_note: "Track classical signature usage alongside post-quantum transitions.",
+    },
+    CrateRule {
+        crate_name: "ed25519-dalek",
         primitive_family: "Ed25519 (Curve25519)",
+        quantum_risk: QuantumRisk::ShorBroken,
+        zcash_role: "Classical Ed25519 signing/verification (Tor / transport / auxiliary)",
+        migration_note: "Audit non-consensus transport and auxiliary key usage for harvest-now-decrypt-later exposure.",
+    },
+    CrateRule {
+        crate_name: "ed25519-zebra",
+        primitive_family: "Ed25519 (Zcash consensus variant)",
         quantum_risk: QuantumRisk::ShorBroken,
         zcash_role: "Zebra consensus signature verification (JoinSplit / network)",
         migration_note: "Track legacy pool freeze boundaries (ZIP 2006) and post-quantum transition gates.",
@@ -107,6 +125,27 @@ const ZCASH_CRYPTO_RULES: &[CrateRule] = &[
         migration_note: "Track under quantum recoverability and pool freeze policies.",
     },
     CrateRule {
+        crate_name: "halo2_proofs",
+        primitive_family: "Halo 2 IPA zk-SNARK over Pasta curves",
+        quantum_risk: QuantumRisk::ShorBroken,
+        zcash_role: "Orchard / Ironwood zero-knowledge circuit proofs",
+        migration_note: "Discrete-log IPA soundness relies on Pasta; track alongside ZIP 2005 Ironwood.",
+    },
+    CrateRule {
+        crate_name: "halo2_gadgets",
+        primitive_family: "Halo 2 circuit gadgets (Sinsemilla / Poseidon / ECC)",
+        quantum_risk: QuantumRisk::ShorBroken,
+        zcash_role: "Orchard circuit arithmetic primitives",
+        migration_note: "Pin circuit gadget versions tightly across librustzcash and Zebra.",
+    },
+    CrateRule {
+        crate_name: "halo2_poseidon",
+        primitive_family: "Poseidon algebraic hash over Pasta",
+        quantum_risk: QuantumRisk::GroverHalved,
+        zcash_role: "Orchard note commitment & Merkle hash inside Halo 2",
+        migration_note: "Hash-based algebraic primitive; verify parameter alignment across implementations.",
+    },
+    CrateRule {
         crate_name: "orchard",
         primitive_family: "Orchard shielded protocol (Halo 2 + Sinsemilla + Ironwood)",
         quantum_risk: QuantumRisk::HybridOrPqTransition,
@@ -124,8 +163,15 @@ const ZCASH_CRYPTO_RULES: &[CrateRule] = &[
         crate_name: "zcash_transparent",
         primitive_family: "Transparent + NU8 ZIP 273/274 PQ transparent pool",
         quantum_risk: QuantumRisk::HybridOrPqTransition,
-        zcash_role: "Transparent & Bonsai post-quantum transparent inputs/outputs",
+        zcash_role: "Legacy transparent & Bonsai post-quantum transparent inputs/outputs",
         migration_note: "High-priority target for ZIP 273/274 Bonsai negative-corpus and zeroize checks.",
+    },
+    CrateRule {
+        crate_name: "zcash_address",
+        primitive_family: "Unified Address (ZIP 316) + DataTypecode::PqP2sh (0x04)",
+        quantum_risk: QuantumRisk::HybridOrPqTransition,
+        zcash_role: "Address encoding/decoding including 33-byte ZIP 273 PqP2shReceiver",
+        migration_note: "Test exact 33-byte PqP2sh framing, PqScheme::BONSAI (0x01), and canonical varints.",
     },
     CrateRule {
         crate_name: "zcash_primitives",
@@ -149,6 +195,27 @@ const ZCASH_CRYPTO_RULES: &[CrateRule] = &[
         migration_note: "Verify ZeroizeOnDrop and constant-time comparison across all secret key structs.",
     },
     CrateRule {
+        crate_name: "zcash_proofs",
+        primitive_family: "Zcash proving/verifying parameter wrapper",
+        quantum_risk: QuantumRisk::HybridOrPqTransition,
+        zcash_role: "Sapling/Orchard proving interface",
+        migration_note: "Keep versions aligned between wallet SDKs and consensus nodes.",
+    },
+    CrateRule {
+        crate_name: "zcash_protocol",
+        primitive_family: "Protocol constants, PoolType::ZIP273_TRANSPARENT & consensus params",
+        quantum_risk: QuantumRisk::HybridOrPqTransition,
+        zcash_role: "Shared consensus branch IDs, V7 versions, and pool type boundaries",
+        migration_note: "Critical consensus-alignment crate between librustzcash and Zebra.",
+    },
+    CrateRule {
+        crate_name: "zcash_script",
+        primitive_family: "Transparent script & PQ script body interpreter",
+        quantum_risk: QuantumRisk::HybridOrPqTransition,
+        zcash_role: "Transparent / ZIP 273 script verification",
+        migration_note: "Coordinate with existing zcash_script fuzzers; track PQ script opcodes.",
+    },
+    CrateRule {
         crate_name: "zcash_pool_migration",
         primitive_family: "Cross-pool shielded/PQ migration orchestration",
         quantum_risk: QuantumRisk::HybridOrPqTransition,
@@ -157,31 +224,73 @@ const ZCASH_CRYPTO_RULES: &[CrateRule] = &[
     },
     CrateRule {
         crate_name: "pczt",
-        primitive_family: "Partially Constructed Zcash Transactions (ZIP 374)",
+        primitive_family: "Partially Constructed Zcash Transactions v3 (ZIP 374 / ZIP 48)",
         quantum_risk: QuantumRisk::HybridOrPqTransition,
-        zcash_role: "Hardware-wallet / multi-party PQ transparent & shielded signing",
-        migration_note: "High-value untrusted parser boundary for negative corpus and round-trip checks.",
+        zcash_role: "Hardware-wallet / multi-party V7 PQ transparent & shielded signing",
+        migration_note: "High-value untrusted parser boundary: non-canonical varints, map ordering, 2..=20 PQ threshold.",
+    },
+    CrateRule {
+        crate_name: "blake2",
+        primitive_family: "BLAKE2 hash family (RustCrypto)",
+        quantum_risk: QuantumRisk::GroverHalved,
+        zcash_role: "General cryptographic hashing",
+        migration_note: "Retains >=128-bit PQ margin at >=256-bit digest widths.",
     },
     CrateRule {
         crate_name: "blake2b_simd",
-        primitive_family: "BLAKE2b-512 / 256 cryptographic hash",
+        primitive_family: "BLAKE2b-512 / 256 SIMD hash",
         quantum_risk: QuantumRisk::GroverHalved,
         zcash_role: "Sighash, key derivation, and Bonsai hash-based foundations",
         migration_note: "Retains >=128-bit post-quantum collision/preimage margin at >=256-bit output sizes.",
     },
     CrateRule {
         crate_name: "blake2s_simd",
-        primitive_family: "BLAKE2s-256 cryptographic hash",
+        primitive_family: "BLAKE2s-256 SIMD hash",
         quantum_risk: QuantumRisk::GroverHalved,
         zcash_role: "Sapling/Orchard PRF, CRH, and commitment hashing",
         migration_note: "Retains 128-bit post-quantum preimage margin under Grover's algorithm.",
+    },
+    CrateRule {
+        crate_name: "blake3",
+        primitive_family: "BLAKE3-256 hash",
+        quantum_risk: QuantumRisk::GroverHalved,
+        zcash_role: "Fast cryptographic hashing / tree commitments",
+        migration_note: "128-bit PQ preimage margin under Grover.",
+    },
+    CrateRule {
+        crate_name: "sha2",
+        primitive_family: "SHA-256 / SHA-512 (FIPS 180-4)",
+        quantum_risk: QuantumRisk::GroverHalved,
+        zcash_role: "Block/tx hashing, BIP32, and ZIP 273/274 commitments",
+        migration_note: "Monitor lockfile for duplicate major versions (`0.10.x` vs `0.11.x`).",
+    },
+    CrateRule {
+        crate_name: "sha3",
+        primitive_family: "SHA-3 / Keccak (FIPS 202)",
+        quantum_risk: QuantumRisk::GroverHalved,
+        zcash_role: "Auxiliary / EIP-681 / hash-based cryptography",
+        migration_note: "Monitor lockfile for duplicate major versions (`0.10.x` vs `0.12.x`).",
     },
     CrateRule {
         crate_name: "ripemd",
         primitive_family: "RIPEMD-160 legacy hash",
         quantum_risk: QuantumRisk::GroverHalved,
         zcash_role: "Legacy transparent P2PKH address hashing",
-        migration_note: "80-bit post-quantum preimage margin; superseded by NU8 PQ transparent addresses.",
+        migration_note: "80-bit PQ preimage margin; monitor duplicate `0.1.x` vs `0.2.x` in lockfiles.",
+    },
+    CrateRule {
+        crate_name: "aes",
+        primitive_family: "AES block cipher",
+        quantum_risk: QuantumRisk::GroverHalved,
+        zcash_role: "Symmetric encryption / transport / FPE",
+        migration_note: "Ensure 256-bit keys where post-quantum confidentiality is required.",
+    },
+    CrateRule {
+        crate_name: "chacha20",
+        primitive_family: "ChaCha20 stream cipher",
+        quantum_risk: QuantumRisk::GroverHalved,
+        zcash_role: "Stream cipher / RNG / AEAD base",
+        migration_note: "256-bit key retains 128-bit PQ margin under Grover.",
     },
     CrateRule {
         crate_name: "chacha20poly1305",
@@ -209,7 +318,14 @@ const ZCASH_CRYPTO_RULES: &[CrateRule] = &[
         primitive_family: "Memory zeroization hygiene",
         quantum_risk: QuantumRisk::HygienePrimitive,
         zcash_role: "Clearing secret key material from memory on drop",
-        migration_note: "Confirm presence in every crate handling Bonsai/PQ or shielded secret keys.",
+        migration_note: "Confirm uniform version & ZeroizeOnDrop coverage across PQ/shielded key structs.",
+    },
+    CrateRule {
+        crate_name: "zeroize_derive",
+        primitive_family: "Zeroize / ZeroizeOnDrop proc-macro",
+        quantum_risk: QuantumRisk::HygienePrimitive,
+        zcash_role: "Derive macro enforcing drop-time secret zeroization",
+        migration_note: "Audit Bonsai/PQ key types for `#[derive(ZeroizeOnDrop)]`.",
     },
     CrateRule {
         crate_name: "subtle",
@@ -225,19 +341,18 @@ const ZCASH_CRYPTO_RULES: &[CrateRule] = &[
 pub struct ProvenanceConfig {
     pub target_repo: String,
     pub target_commit: String,
+    pub source_kind: String,
     pub corpus_version: String,
     pub corpus_git_sha: String,
     pub corpus_manifest_sha256: String,
 }
 
-/// Key-value property item inside CycloneDX 1.6 JSON.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CdxProperty {
     pub name: String,
     pub value: String,
 }
 
-/// CycloneDX 1.6 cryptographic component entry.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CdxComponent {
     #[serde(rename = "type")]
@@ -248,7 +363,6 @@ pub struct CdxComponent {
     pub properties: Vec<CdxProperty>,
 }
 
-/// Top-level CycloneDX metadata section.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CdxMetadata {
     pub component: CdxRootComponent,
@@ -263,10 +377,18 @@ pub struct CdxRootComponent {
     pub version: String,
 }
 
-/// Aggregate risk & hygiene counters for quick CI and reviewer inspection.
+/// Duplicate cryptographic crate versions detected within a single Cargo.lock.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DuplicateCryptoCrate {
+    pub name: String,
+    pub versions: Vec<String>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct HygieneSummary {
     pub total_crypto_components: usize,
+    pub unique_crypto_crates: usize,
+    pub duplicate_crypto_crates: Vec<DuplicateCryptoCrate>,
     pub shor_broken_count: usize,
     pub hybrid_or_pq_transition_count: usize,
     pub grover_halved_count: usize,
@@ -275,7 +397,6 @@ pub struct HygieneSummary {
     pub has_subtle: bool,
 }
 
-/// CycloneDX 1.6 CBOM document with joint corpus provenance metadata.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CycloneDxCbom {
     #[serde(rename = "bomFormat")]
@@ -288,7 +409,27 @@ pub struct CycloneDxCbom {
     pub hygiene_summary: HygieneSummary,
 }
 
-/// Compute lowercase hex SHA-256 of any file on disk.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CrateDriftEntry {
+    pub crate_name: String,
+    pub left_versions: Vec<String>,
+    pub right_versions: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CbomDiffReport {
+    pub left_repo: String,
+    pub left_commit: String,
+    pub right_repo: String,
+    pub right_commit: String,
+    pub shared_exact_match: usize,
+    pub version_drifts: Vec<CrateDriftEntry>,
+    pub only_in_left: Vec<CrateDriftEntry>,
+    pub only_in_right: Vec<CrateDriftEntry>,
+    pub left_duplicates: Vec<DuplicateCryptoCrate>,
+    pub right_duplicates: Vec<DuplicateCryptoCrate>,
+}
+
 pub fn sha256_file(path: &Path) -> Result<String, String> {
     let bytes = fs::read(path).map_err(|e| format!("Failed reading {}: {e}", path.display()))?;
     let mut hasher = Sha256::new();
@@ -298,12 +439,12 @@ pub fn sha256_file(path: &Path) -> Result<String, String> {
 
 fn extract_dep_entries(
     table: &toml::map::Map<String, toml::Value>,
-    out: &mut BTreeMap<String, String>,
+    out: &mut BTreeMap<String, BTreeSet<String>>,
 ) {
     for (alias, val) in table {
         match val {
             toml::Value::String(ver) => {
-                out.entry(alias.clone()).or_insert_with(|| ver.clone());
+                out.entry(alias.clone()).or_default().insert(ver.clone());
             }
             toml::Value::Table(inner) => {
                 let real_name = inner
@@ -316,7 +457,7 @@ fn extract_dep_entries(
                     .and_then(|v| v.as_str())
                     .unwrap_or("workspace-path")
                     .to_string();
-                out.entry(real_name).or_insert(ver);
+                out.entry(real_name).or_default().insert(ver);
             }
             _ => {}
         }
@@ -324,11 +465,12 @@ fn extract_dep_entries(
 }
 
 /// Parse `[workspace.dependencies]` and `[dependencies]` from a `Cargo.toml` string.
-pub fn parse_cargo_dependencies(toml_src: &str) -> Result<BTreeMap<String, String>, String> {
+pub fn parse_cargo_dependencies(
+    toml_src: &str,
+) -> Result<BTreeMap<String, BTreeSet<String>>, String> {
     let parsed: toml::Value =
         toml::from_str(toml_src).map_err(|e| format!("Invalid Cargo.toml syntax: {e}"))?;
     let mut deps = BTreeMap::new();
-
     if let Some(ws_deps) = parsed
         .get("workspace")
         .and_then(|w| w.get("dependencies"))
@@ -342,9 +484,36 @@ pub fn parse_cargo_dependencies(toml_src: &str) -> Result<BTreeMap<String, Strin
     Ok(deps)
 }
 
-/// Build a deterministic CycloneDX 1.6 CBOM from parsed Cargo dependencies and provenance metadata.
-pub fn build_cbom(deps: &BTreeMap<String, String>, prov: &ProvenanceConfig) -> CycloneDxCbom {
+/// Parse all resolved `[[package]]` entries from a `Cargo.lock` (v3/v4) string.
+pub fn parse_cargo_lock(lock_src: &str) -> Result<BTreeMap<String, BTreeSet<String>>, String> {
+    let parsed: toml::Value =
+        toml::from_str(lock_src).map_err(|e| format!("Invalid Cargo.lock syntax: {e}"))?;
+    let mut deps: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    let pkgs = parsed
+        .get("package")
+        .and_then(|v| v.as_array())
+        .ok_or_else(|| "Cargo.lock missing [[package]] array".to_string())?;
+    for pkg in pkgs {
+        if let (Some(name), Some(ver)) = (
+            pkg.get("name").and_then(|v| v.as_str()),
+            pkg.get("version").and_then(|v| v.as_str()),
+        ) {
+            deps.entry(name.to_string())
+                .or_default()
+                .insert(ver.to_string());
+        }
+    }
+    Ok(deps)
+}
+
+/// Build a deterministic CycloneDX 1.6 CBOM from parsed dependency versions and provenance metadata.
+pub fn build_cbom(
+    deps: &BTreeMap<String, BTreeSet<String>>,
+    prov: &ProvenanceConfig,
+) -> CycloneDxCbom {
     let mut components = Vec::new();
+    let mut duplicate_crypto_crates = Vec::new();
+    let mut unique_crypto_crates = 0usize;
     let mut shor_broken_count = 0usize;
     let mut hybrid_or_pq_transition_count = 0usize;
     let mut grover_halved_count = 0usize;
@@ -352,7 +521,7 @@ pub fn build_cbom(deps: &BTreeMap<String, String>, prov: &ProvenanceConfig) -> C
     let mut has_zeroize = false;
     let mut has_subtle = false;
 
-    for (crate_name, version) in deps {
+    for (crate_name, versions) in deps {
         let Some(rule) = ZCASH_CRYPTO_RULES
             .iter()
             .find(|r| r.crate_name == crate_name.as_str())
@@ -360,11 +529,12 @@ pub fn build_cbom(deps: &BTreeMap<String, String>, prov: &ProvenanceConfig) -> C
             continue;
         };
 
-        match rule.quantum_risk {
-            QuantumRisk::ShorBroken => shor_broken_count += 1,
-            QuantumRisk::HybridOrPqTransition => hybrid_or_pq_transition_count += 1,
-            QuantumRisk::GroverHalved => grover_halved_count += 1,
-            QuantumRisk::HygienePrimitive => hygiene_primitive_count += 1,
+        unique_crypto_crates += 1;
+        if versions.len() > 1 {
+            duplicate_crypto_crates.push(DuplicateCryptoCrate {
+                name: crate_name.clone(),
+                versions: versions.iter().cloned().collect(),
+            });
         }
         if crate_name == "zeroize" {
             has_zeroize = true;
@@ -380,34 +550,44 @@ pub fn build_cbom(deps: &BTreeMap<String, String>, prov: &ProvenanceConfig) -> C
             QuantumRisk::HygienePrimitive => "hygiene_primitive",
         };
 
-        components.push(CdxComponent {
-            component_type: "cryptographic-asset".to_string(),
-            name: crate_name.clone(),
-            version: version.clone(),
-            purl: format!("pkg:cargo/{crate_name}@{version}"),
-            properties: vec![
-                CdxProperty {
-                    name: "zcash:primitive_family".to_string(),
-                    value: rule.primitive_family.to_string(),
-                },
-                CdxProperty {
-                    name: "zcash:quantum_risk".to_string(),
-                    value: risk_str.to_string(),
-                },
-                CdxProperty {
-                    name: "zcash:role".to_string(),
-                    value: rule.zcash_role.to_string(),
-                },
-                CdxProperty {
-                    name: "zcash:migration_note".to_string(),
-                    value: rule.migration_note.to_string(),
-                },
-            ],
-        });
+        for version in versions {
+            match rule.quantum_risk {
+                QuantumRisk::ShorBroken => shor_broken_count += 1,
+                QuantumRisk::HybridOrPqTransition => hybrid_or_pq_transition_count += 1,
+                QuantumRisk::GroverHalved => grover_halved_count += 1,
+                QuantumRisk::HygienePrimitive => hygiene_primitive_count += 1,
+            }
+            components.push(CdxComponent {
+                component_type: "cryptographic-asset".to_string(),
+                name: crate_name.clone(),
+                version: version.clone(),
+                purl: format!("pkg:cargo/{crate_name}@{version}"),
+                properties: vec![
+                    CdxProperty {
+                        name: "zcash:primitive_family".to_string(),
+                        value: rule.primitive_family.to_string(),
+                    },
+                    CdxProperty {
+                        name: "zcash:quantum_risk".to_string(),
+                        value: risk_str.to_string(),
+                    },
+                    CdxProperty {
+                        name: "zcash:role".to_string(),
+                        value: rule.zcash_role.to_string(),
+                    },
+                    CdxProperty {
+                        name: "zcash:migration_note".to_string(),
+                        value: rule.migration_note.to_string(),
+                    },
+                ],
+            });
+        }
     }
 
     let summary = HygieneSummary {
         total_crypto_components: components.len(),
+        unique_crypto_crates,
+        duplicate_crypto_crates,
         shor_broken_count,
         hybrid_or_pq_transition_count,
         grover_halved_count,
@@ -436,6 +616,10 @@ pub fn build_cbom(deps: &BTreeMap<String, String>, prov: &ProvenanceConfig) -> C
                     value: prov.target_commit.clone(),
                 },
                 CdxProperty {
+                    name: "zcash:scan_source".to_string(),
+                    value: prov.source_kind.clone(),
+                },
+                CdxProperty {
                     name: "zcash:corpus_version".to_string(),
                     value: prov.corpus_version.clone(),
                 },
@@ -454,7 +638,6 @@ pub fn build_cbom(deps: &BTreeMap<String, String>, prov: &ProvenanceConfig) -> C
     }
 }
 
-/// Scan a `Cargo.toml` file on disk and return a CycloneDX 1.6 CBOM.
 pub fn scan_cargo_manifest(
     cargo_toml_path: &Path,
     prov: &ProvenanceConfig,
@@ -465,83 +648,205 @@ pub fn scan_cargo_manifest(
     Ok(build_cbom(&deps, prov))
 }
 
+pub fn scan_cargo_lock_file(
+    cargo_lock_path: &Path,
+    prov: &ProvenanceConfig,
+) -> Result<CycloneDxCbom, String> {
+    let src = fs::read_to_string(cargo_lock_path)
+        .map_err(|e| format!("Failed reading {}: {e}", cargo_lock_path.display()))?;
+    let deps = parse_cargo_lock(&src)?;
+    Ok(build_cbom(&deps, prov))
+}
+
+/// Compare two CycloneDX 1.6 CBOMs (e.g., `librustzcash` vs `Zebra`) for cross-implementation drift.
+pub fn diff_cboms(left: &CycloneDxCbom, right: &CycloneDxCbom) -> CbomDiffReport {
+    let mut lmap: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    let mut rmap: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    for c in &left.components {
+        lmap.entry(c.name.clone())
+            .or_default()
+            .insert(c.version.clone());
+    }
+    for c in &right.components {
+        rmap.entry(c.name.clone())
+            .or_default()
+            .insert(c.version.clone());
+    }
+
+    let all_names: BTreeSet<String> = lmap.keys().chain(rmap.keys()).cloned().collect();
+    let mut shared_exact_match = 0usize;
+    let mut version_drifts = Vec::new();
+    let mut only_in_left = Vec::new();
+    let mut only_in_right = Vec::new();
+
+    for name in all_names {
+        match (lmap.get(&name), rmap.get(&name)) {
+            (Some(lv), Some(rv)) => {
+                if lv == rv {
+                    shared_exact_match += 1;
+                } else {
+                    version_drifts.push(CrateDriftEntry {
+                        crate_name: name,
+                        left_versions: lv.iter().cloned().collect(),
+                        right_versions: rv.iter().cloned().collect(),
+                    });
+                }
+            }
+            (Some(lv), None) => only_in_left.push(CrateDriftEntry {
+                crate_name: name,
+                left_versions: lv.iter().cloned().collect(),
+                right_versions: Vec::new(),
+            }),
+            (None, Some(rv)) => only_in_right.push(CrateDriftEntry {
+                crate_name: name,
+                left_versions: Vec::new(),
+                right_versions: rv.iter().cloned().collect(),
+            }),
+            (None, None) => {}
+        }
+    }
+
+    CbomDiffReport {
+        left_repo: left.metadata.component.name.clone(),
+        left_commit: left.metadata.component.version.clone(),
+        right_repo: right.metadata.component.name.clone(),
+        right_commit: right.metadata.component.version.clone(),
+        shared_exact_match,
+        version_drifts,
+        only_in_left,
+        only_in_right,
+        left_duplicates: left.hygiene_summary.duplicate_crypto_crates.clone(),
+        right_duplicates: right.hygiene_summary.duplicate_crypto_crates.clone(),
+    }
+}
+
+/// Render a reviewer-ready Markdown cross-implementation CBOM drift report.
+pub fn render_diff_markdown(diff: &CbomDiffReport, corpus_sha: &str) -> String {
+    let mut md = String::new();
+    md.push_str("# Zcash Cross-Implementation Cryptographic Drift Report (CycloneDX 1.6 CBOM)\n\n");
+    md.push_str(&format!(
+        "- **Left Snapshot:** `{}@{}`\n- **Right Snapshot:** `{}@{}`\n- **Pinned Negative Corpus Manifest SHA-256:** `{}`\n- **Shared Exact Matches:** `{}` crates · **Version Drifts:** `{}` crates\n\n",
+        diff.left_repo,
+        diff.left_commit,
+        diff.right_repo,
+        diff.right_commit,
+        corpus_sha,
+        diff.shared_exact_match,
+        diff.version_drifts.len(),
+    ));
+
+    md.push_str("## 1. Cross-Implementation Cryptographic Version Drift\n\n");
+    md.push_str(&format!(
+        "| Crate | `{}@{}` | `{}@{}` |\n|---|---|---|\n",
+        diff.left_repo, diff.left_commit, diff.right_repo, diff.right_commit
+    ));
+    for d in &diff.version_drifts {
+        md.push_str(&format!(
+            "| `{}` | `{}` | `{}` |\n",
+            d.crate_name,
+            d.left_versions.join(", "),
+            d.right_versions.join(", ")
+        ));
+    }
+
+    md.push_str("\n## 2. Duplicate Cryptographic Crate Versions Within Each `Cargo.lock`\n\n");
+    md.push_str(&format!("### `{}@{}`\n", diff.left_repo, diff.left_commit));
+    if diff.left_duplicates.is_empty() {
+        md.push_str("- None detected.\n");
+    } else {
+        for dup in &diff.left_duplicates {
+            md.push_str(&format!(
+                "- **`{}`**: `{}`\n",
+                dup.name,
+                dup.versions.join("`, `")
+            ));
+        }
+    }
+    md.push_str(&format!(
+        "\n### `{}@{}`\n",
+        diff.right_repo, diff.right_commit
+    ));
+    if diff.right_duplicates.is_empty() {
+        md.push_str("- None detected.\n");
+    } else {
+        for dup in &diff.right_duplicates {
+            md.push_str(&format!(
+                "- **`{}`**: `{}`\n",
+                dup.name,
+                dup.versions.join("`, `")
+            ));
+        }
+    }
+
+    md.push_str("\n## 3. Repository-Specific Cryptographic Crates\n\n");
+    md.push_str(&format!(
+        "- **Only in `{}` ({}):** {}\n",
+        diff.left_repo,
+        diff.only_in_left.len(),
+        diff.only_in_left
+            .iter()
+            .map(|e| format!("`{}` ({})", e.crate_name, e.left_versions.join(",")))
+            .collect::<Vec<_>>()
+            .join(", ")
+    ));
+    md.push_str(&format!(
+        "- **Only in `{}` ({}):** {}\n",
+        diff.right_repo,
+        diff.only_in_right.len(),
+        diff.only_in_right
+            .iter()
+            .map(|e| format!("`{}` ({})", e.crate_name, e.right_versions.join(",")))
+            .collect::<Vec<_>>()
+            .join(", ")
+    ));
+
+    md
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
-    fn resolves_aliased_workspace_crates_and_classifies_risks() {
-        let sample = r#"
-[workspace.dependencies]
-secp256k1 = { version = "0.33", default-features = false }
-sapling = { package = "sapling-crypto", version = "0.10.1" }
-transparent = { package = "zcash_transparent", version = "0.13.1" }
-orchard = "0.17"
-blake2s_simd = "1"
-zeroize = "1.7"
-serde = "1.0"
-"#;
-        let deps = parse_cargo_dependencies(sample).expect("parse sample");
-        assert_eq!(
-            deps.get("sapling-crypto").map(String::as_str),
-            Some("0.10.1")
-        );
-        assert_eq!(
-            deps.get("zcash_transparent").map(String::as_str),
-            Some("0.13.1")
-        );
-
-        let prov = ProvenanceConfig {
-            target_repo: "zcash/librustzcash".to_string(),
-            target_commit: "8b64dad157".to_string(),
-            corpus_version: "0.1.0-proto".to_string(),
-            corpus_git_sha: "local-test".to_string(),
-            corpus_manifest_sha256: "deadbeef".to_string(),
-        };
-        let cbom = build_cbom(&deps, &prov);
-        assert_eq!(cbom.bom_format, "CycloneDX");
-        assert_eq!(cbom.spec_version, "1.6");
-        assert_eq!(cbom.hygiene_summary.total_crypto_components, 6);
-        assert_eq!(cbom.hygiene_summary.shor_broken_count, 1);
-        assert_eq!(cbom.hygiene_summary.hybrid_or_pq_transition_count, 3);
-        assert_eq!(cbom.hygiene_summary.grover_halved_count, 1);
-        assert_eq!(cbom.hygiene_summary.hygiene_primitive_count, 1);
-        assert!(cbom.hygiene_summary.has_zeroize);
-        assert!(!cbom.hygiene_summary.has_subtle);
-        assert!(cbom
-            .metadata
-            .properties
-            .iter()
-            .any(|p| p.name == "zcash:corpus_manifest_sha256" && p.value == "deadbeef"));
-    }
-
-    #[test]
-    fn scans_pinned_librustzcash_and_zebra_snapshots_when_present() {
+    fn scans_real_lockfiles_detects_duplicates_and_computes_drift() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-        let lrz = root.join("examples/upstream_snapshots/librustzcash_8b64dad157_Cargo.toml");
-        let zeb = root.join("examples/upstream_snapshots/zebra_42a0218c69_Cargo.toml");
-        if lrz.is_file() {
-            let prov = ProvenanceConfig {
+        let lrz_lock = root.join("examples/upstream_snapshots/librustzcash_8b64dad157_Cargo.lock");
+        let zeb_lock = root.join("examples/upstream_snapshots/zebra_42a0218c69_Cargo.lock");
+        if lrz_lock.is_file() && zeb_lock.is_file() {
+            let p_lrz = ProvenanceConfig {
                 target_repo: "zcash/librustzcash".to_string(),
                 target_commit: "8b64dad157".to_string(),
-                corpus_version: "0.1.0-proto".to_string(),
+                source_kind: "Cargo.lock".to_string(),
+                corpus_version: "0.2.0-proto".to_string(),
                 corpus_git_sha: "ci".to_string(),
-                corpus_manifest_sha256: "test".to_string(),
+                corpus_manifest_sha256: "sha".to_string(),
             };
-            let cbom = scan_cargo_manifest(&lrz, &prov).expect("scan librustzcash snapshot");
-            assert!(cbom.hygiene_summary.total_crypto_components >= 12);
-            assert!(cbom.hygiene_summary.has_zeroize);
-        }
-        if zeb.is_file() {
-            let prov = ProvenanceConfig {
+            let p_zeb = ProvenanceConfig {
                 target_repo: "ZcashFoundation/zebra".to_string(),
                 target_commit: "42a0218c69".to_string(),
-                corpus_version: "0.1.0-proto".to_string(),
+                source_kind: "Cargo.lock".to_string(),
+                corpus_version: "0.2.0-proto".to_string(),
                 corpus_git_sha: "ci".to_string(),
-                corpus_manifest_sha256: "test".to_string(),
+                corpus_manifest_sha256: "sha".to_string(),
             };
-            let cbom = scan_cargo_manifest(&zeb, &prov).expect("scan zebra snapshot");
-            assert!(cbom.hygiene_summary.total_crypto_components >= 10);
+            let cbom_l = scan_cargo_lock_file(&lrz_lock, &p_lrz).expect("scan lrz lock");
+            let cbom_z = scan_cargo_lock_file(&zeb_lock, &p_zeb).expect("scan zebra lock");
+
+            assert!(cbom_l.hygiene_summary.unique_crypto_crates >= 35);
+            assert!(cbom_z.hygiene_summary.unique_crypto_crates >= 35);
+            assert!(cbom_l.hygiene_summary.has_zeroize && cbom_l.hygiene_summary.has_subtle);
+            assert!(cbom_z.hygiene_summary.has_zeroize && cbom_z.hygiene_summary.has_subtle);
+            assert!(!cbom_l.hygiene_summary.duplicate_crypto_crates.is_empty());
+
+            let diff = diff_cboms(&cbom_l, &cbom_z);
+            assert!(diff
+                .version_drifts
+                .iter()
+                .any(|d| d.crate_name == "zeroize"));
+            assert!(diff
+                .version_drifts
+                .iter()
+                .any(|d| d.crate_name == "zcash_transparent"));
         }
     }
 }

@@ -30,20 +30,25 @@ jobs:
       - name: Run workspace unit & integration tests
         run: cargo test --workspace -- --nocapture
 
-      - name: Replay versioned negative corpus (fail-closed)
+      - name: Replay 15 upstream-aligned negative vectors (fail-closed)
         run: cargo run --bin zcash-pqc-kat -- replay corpus/negative/manifest.json
 
-      - name: Generate CycloneDX 1.6 CBOM against pinned librustzcash & Zebra snapshots
+      - name: Scan real pinned Cargo.lock graphs & generate cross-implementation CBOM drift report
         run: |
-          cargo run --bin zcash-cbom -- scan \
-            examples/upstream_snapshots/librustzcash_8b64dad157_Cargo.toml \
+          cargo run --bin zcash-cbom -- scan-lock \
+            examples/upstream_snapshots/librustzcash_8b64dad157_Cargo.lock \
             --target-repo zcash/librustzcash \
             --target-commit 8b64dad157 \
             --corpus-manifest corpus/negative/manifest.json \
             --out /tmp/cbom_librustzcash.json
-          cargo run --bin zcash-cbom -- scan \
-            examples/upstream_snapshots/zebra_42a0218c69_Cargo.toml \
+          cargo run --bin zcash-cbom -- scan-lock \
+            examples/upstream_snapshots/zebra_42a0218c69_Cargo.lock \
             --target-repo ZcashFoundation/zebra \
             --target-commit 42a0218c69 \
             --corpus-manifest corpus/negative/manifest.json \
             --out /tmp/cbom_zebra.json
+          cargo run --bin zcash-cbom -- diff \
+            /tmp/cbom_librustzcash.json \
+            /tmp/cbom_zebra.json \
+            --markdown-out /tmp/drift_report.md
+          diff -u reports/librustzcash_vs_zebra_cbom_diff.md /tmp/drift_report.md
