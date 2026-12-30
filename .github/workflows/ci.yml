@@ -6,49 +6,45 @@ on:
   pull_request:
     branches: ["main"]
 
+permissions:
+  contents: read
+
 env:
   CARGO_TERM_COLOR: always
+  CARGO_NET_GIT_FETCH_WITH_CLI: "true"
 
 jobs:
   verify:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Install Rust toolchain (fmt + clippy)
-        uses: dtolnay/rust-toolchain@stable
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
 
-      - name: Check formatting
-        run: cargo fmt --all -- --check
-
-      - name: Run Clippy (deny warnings)
-        run: cargo clippy --workspace --all-targets -- -D warnings
-
-      - name: Run workspace unit & integration tests
-        run: cargo test --workspace -- --nocapture
-
-      - name: Replay 15 upstream-aligned negative vectors (fail-closed)
-        run: cargo run --bin zcash-pqc-kat -- replay corpus/negative/manifest.json
-
-      - name: Scan real pinned Cargo.lock graphs & generate cross-implementation CBOM drift report
+      - name: Check Rust formatting and lints
         run: |
-          cargo run --bin zcash-cbom -- scan-lock \
-            examples/upstream_snapshots/librustzcash_8b64dad157_Cargo.lock \
-            --target-repo zcash/librustzcash \
-            --target-commit 8b64dad157 \
-            --corpus-manifest corpus/negative/manifest.json \
-            --out /tmp/cbom_librustzcash.json
-          cargo run --bin zcash-cbom -- scan-lock \
-            examples/upstream_snapshots/zebra_42a0218c69_Cargo.lock \
-            --target-repo ZcashFoundation/zebra \
-            --target-commit 42a0218c69 \
-            --corpus-manifest corpus/negative/manifest.json \
-            --out /tmp/cbom_zebra.json
-          cargo run --bin zcash-cbom -- diff \
-            /tmp/cbom_librustzcash.json \
-            /tmp/cbom_zebra.json \
-            --markdown-out /tmp/drift_report.md
-          diff -u reports/librustzcash_vs_zebra_cbom_diff.md /tmp/drift_report.md
+          cargo fmt --all -- --check
+          cargo clippy --locked --workspace --all-targets -- -D warnings
+
+      - name: Test the workspace and replay the pinned corpus
+        run: |
+          cargo test --locked --workspace
+          cargo run --offline --locked -p zcash-pqc-kat -- replay corpus/negative/manifest.json
+          cargo run --locked -p zcash-pqc-kat-upstream -- replay corpus/negative/manifest.json
+
+      - name: Validate CycloneDX 1.6, check every edge and diff generated reports
+        run: |
+          python3 -m pip install -r scripts/requirements.txt
+          python3 scripts/reports.py
+          git diff --exit-code -- Cargo.lock corpus/negative/manifest.json reports output/pdf
+
+      - name: Type-check staged templates without running fuzz jobs
+        run: |
+          cargo fmt --manifest-path fuzz-templates/Cargo.toml -- --check
+          cargo check --locked --manifest-path fuzz-templates/Cargo.toml --bins

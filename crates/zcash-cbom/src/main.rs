@@ -1,19 +1,20 @@
 use std::env;
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use serde_json::Value;
 use zcash_cbom::{
-    diff_cboms, render_diff_markdown, scan_cargo_lock_file, scan_cargo_manifest, sha256_file,
-    CycloneDxCbom, ProvenanceConfig,
+    diff_cboms, hygiene::audit_source, render_diff_markdown, scan_cargo_lock_file,
+    scan_cargo_manifest, sha256_file, CycloneDxCbom, ProvenanceConfig,
 };
 
 fn usage() -> ! {
     eprintln!(
         "Usage:\n  \
-         zcash-cbom scan <Cargo.toml> --target-repo <repo> --target-commit <sha> [--corpus-manifest <manifest.json>] [--corpus-git-sha <sha>] [--out <cbom.json>]\n  \
-         zcash-cbom scan-lock <Cargo.lock> --target-repo <repo> --target-commit <sha> [--corpus-manifest <manifest.json>] [--corpus-git-sha <sha>] [--out <cbom.json>]\n  \
+         zcash-cbom scan <Cargo.toml> --target-repo <repo> --target-commit <sha> [--corpus-manifest <manifest.json>] [--corpus-git-sha <sha>] [--timestamp <RFC3339>] [--out <cbom.json>]\n  \
+         zcash-cbom scan-lock <Cargo.lock> --target-repo <repo> --target-commit <sha> [--corpus-manifest <manifest.json>] [--corpus-git-sha <sha>] [--timestamp <RFC3339>] [--out <cbom.json>]\n  \
+         zcash-cbom audit-source <src> --out <report.json>\n  \
          zcash-cbom diff <left_cbom.json> <right_cbom.json> [--markdown-out <report.md>]"
     );
     std::process::exit(2);
@@ -28,6 +29,7 @@ fn run_scan(is_lock: bool, args: &[String]) -> ExitCode {
     let mut target_commit = String::from("unknown");
     let mut corpus_manifest: Option<PathBuf> = None;
     let mut corpus_git_sha = String::from("unpinned");
+    let mut timestamp = None;
     let mut out_path: Option<PathBuf> = None;
 
     let mut i = 3;
@@ -47,6 +49,10 @@ fn run_scan(is_lock: bool, args: &[String]) -> ExitCode {
             }
             "--corpus-git-sha" if i + 1 < args.len() => {
                 corpus_git_sha = args[i + 1].clone();
+                i += 2;
+            }
+            "--timestamp" if i + 1 < args.len() => {
+                timestamp = Some(args[i + 1].as_str());
                 i += 2;
             }
             "--out" if i + 1 < args.len() => {
@@ -75,14 +81,18 @@ fn run_scan(is_lock: bool, args: &[String]) -> ExitCode {
                 return ExitCode::FAILURE;
             }
         };
-        let ver = serde_json::from_str::<Value>(&raw)
+        let Some(ver) = serde_json::from_str::<Value>(&raw)
             .ok()
             .and_then(|v| {
                 v.get("corpus_version")
                     .and_then(|c| c.as_str())
                     .map(String::from)
             })
-            .unwrap_or_else(|| "unknown".to_string());
+            .filter(|v| !v.is_empty())
+        else {
+            eprintln!("Invalid corpus manifest or missing corpus_version");
+            return ExitCode::FAILURE;
+        };
         (ver, sha)
     } else {
         ("none".to_string(), "none".to_string())
@@ -97,7 +107,7 @@ fn run_scan(is_lock: bool, args: &[String]) -> ExitCode {
         corpus_manifest_sha256,
     };
 
-    let cbom = match if is_lock {
+    let mut cbom = match if is_lock {
         scan_cargo_lock_file(&input_path, &prov)
     } else {
         scan_cargo_manifest(&input_path, &prov)
@@ -109,6 +119,12 @@ fn run_scan(is_lock: bool, args: &[String]) -> ExitCode {
         }
     };
 
+    if let Some(value) = timestamp {
+        if let Err(e) = cbom.set_timestamp(value) {
+            eprintln!("Invalid RFC3339 timestamp: {e}");
+            return ExitCode::FAILURE;
+        }
+    }
     let rendered = match serde_json::to_string_pretty(&cbom) {
         Ok(s) => format!("{s}\n"),
         Err(e) => {
@@ -125,19 +141,28 @@ fn run_scan(is_lock: bool, args: &[String]) -> ExitCode {
             eprintln!("Failed writing {}: {e}", out.display());
             return ExitCode::FAILURE;
         }
+        let summary = cbom.hygiene_summary();
         println!(
-            "Wrote CycloneDX 1.6 CBOM ({} unique crypto crates, {} total entries, {} duplicate crates, zeroize={}, subtle={}) -> {}",
-            cbom.hygiene_summary.unique_crypto_crates,
-            cbom.hygiene_summary.total_crypto_components,
-            cbom.hygiene_summary.duplicate_crypto_crates.len(),
-            cbom.hygiene_summary.has_zeroize,
-            cbom.hygiene_summary.has_subtle,
+            "Wrote CycloneDX 1.6 CBOM ({} unique crypto crates, {} classified entries, {} duplicate crates, zeroize={}, subtle={}) -> {}",
+            summary.unique_crypto_crates,
+            summary.total_crypto_components,
+            summary.duplicate_crypto_crates.len(),
+            summary.has_zeroize,
+            summary.has_subtle,
             out.display()
         );
     } else {
         print!("{rendered}");
     }
     ExitCode::SUCCESS
+}
+
+fn corpus_digest(bom: &CycloneDxCbom) -> Option<&str> {
+    bom.metadata
+        .properties
+        .iter()
+        .find(|p| p.name == "zcash:corpus_manifest_sha256")
+        .map(|p| p.value.as_str())
 }
 
 fn run_diff(args: &[String]) -> ExitCode {
@@ -182,14 +207,15 @@ fn run_diff(args: &[String]) -> ExitCode {
         }
     };
 
+    let Some(corpus_sha) = corpus_digest(&left) else {
+        eprintln!("Missing corpus provenance");
+        return ExitCode::FAILURE;
+    };
+    if corpus_digest(&right) != Some(corpus_sha) {
+        eprintln!("CBOMs refer to different corpus manifests");
+        return ExitCode::FAILURE;
+    }
     let diff = diff_cboms(&left, &right);
-    let corpus_sha = left
-        .metadata
-        .properties
-        .iter()
-        .find(|p| p.name == "zcash:corpus_manifest_sha256")
-        .map(|p| p.value.as_str())
-        .unwrap_or("none");
 
     if let Some(out) = md_out {
         if let Some(parent) = out.parent() {
@@ -221,6 +247,18 @@ fn main() -> ExitCode {
         usage();
     }
     match args[1].as_str() {
+        "audit-source" if args.len() == 5 && args[3] == "--out" => {
+            let result = audit_source(Path::new(&args[2]))
+                .and_then(|report| serde_json::to_string_pretty(&report).map_err(|e| e.to_string()))
+                .and_then(|s| fs::write(&args[4], format!("{s}\n")).map_err(|e| e.to_string()));
+            match result {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(e) => {
+                    eprintln!("Source inventory failed: {e}");
+                    ExitCode::FAILURE
+                }
+            }
+        }
         "scan" => run_scan(false, &args),
         "scan-lock" => run_scan(true, &args),
         "diff" => run_diff(&args),

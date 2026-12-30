@@ -4,3 +4,12 @@
 .DS_Store
 out/
 cbom_*.json
+
+/local_security_triage.md
+
+/fuzz-templates/target/
+/fuzz-templates/artifacts/
+/fuzz-templates/corpus/
+/fuzz-templates/coverage/
+
+/scripts/__pycache__/

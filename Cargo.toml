@@ -2,13 +2,15 @@
 members = [
     "crates/zcash-cbom",
     "crates/zcash-pqc-kat",
+    "crates/zcash-pqc-kat-upstream",
 ]
+default-members = ["crates/zcash-cbom", "crates/zcash-pqc-kat"]
 resolver = "2"
 
 [workspace.package]
-version = "0.1.0"
+version = "0.3.0-proto"
 edition = "2021"
-rust-version = "1.78"
+rust-version = "1.92"
 license = "MIT"
 repository = "https://github.com/easybandz777/zcash-pqc-verify"
 homepage = "https://quantlabusa.dev"

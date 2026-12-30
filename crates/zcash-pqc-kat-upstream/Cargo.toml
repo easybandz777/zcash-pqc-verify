@@ -1,0 +1,29 @@
+[package]
+name = "zcash-pqc-kat-upstream"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+authors.workspace = true
+keywords.workspace = true
+categories.workspace = true
+publish = false
+description = "Fixed interoperability cases for the pinned Zcash address and PCZT codecs."
+
+[dependencies]
+bech32 = "0.11"
+hex.workspace = true
+postcard = { version = "1", default-features = false, features = ["alloc"] }
+serde_json.workspace = true
+zcash-pqc-kat = { path = "../zcash-pqc-kat" }
+zcash_script = { version = "0.7.1", default-features = false }
+f4jumble = { git = "https://github.com/zcash/librustzcash", rev = "8b64dad157", features = ["alloc"] }
+pczt = { git = "https://github.com/zcash/librustzcash", rev = "8b64dad157", default-features = false }
+zcash_address = { git = "https://github.com/zcash/librustzcash", rev = "8b64dad157" }
+zcash_transparent = { git = "https://github.com/zcash/librustzcash", rev = "8b64dad157", default-features = false }
+
+[dev-dependencies]
+# Separate repository, pinned to the upstream Cargo.lock release.
+zcash_note_encryption = "=0.5.1"

@@ -1,22 +1,9 @@
-//! Versioned negative-corpus manifest & fail-closed rejection-class verifier aligned
-//! directly with upstream `zcash/librustzcash@8b64dad157` (post-`#3792 pq-transparent-pool`):
-//!
-//! 1. **Unified Address `DataTypecode::PqP2sh` (`0x04`) & `PqP2shReceiver` (ZIP 273 / ZIP 274):**
-//!    Exact byte layout from `components/zcash_address/src/kind/unified.rs` & `pq.rs`:
-//!    - CompactSize TLV `[typecode = 0x04][len = 0x21 (33)][scheme: 1B][commitment: 32B]`,
-//!      where `PqScheme::BONSAI = 0x01`.
-//!    - Syntactic bounds (wrong length != 33, non-canonical CompactSize varint `0xFD 0x21 0x00`,
-//!      trailing bytes, wrong typecode) reject as `parse_error`.
-//!    - Undefined `PqScheme` byte (`0x00`, `0x02`) at NU8 consensus height rejects as
-//!      `verification_or_consensus_error` (preserving the exact parse-vs-consensus boundary
-//!      documented in `pq.rs`).
-//!
-//! 2. **PCZT v3 PQ Framing & ZIP 48 Rev 1 Threshold Rules (`pczt/src/v3.rs`):**
-//!    Exact divergence rules documented in `pczt/src/v3.rs`:
-//!    - Non-canonical CompactSize varints, duplicate map keys, out-of-order map keys,
-//!      trailing bytes after encoding end, or empty optional bundle present -> `parse_error`.
-//!    - PQ threshold body key count outside `2..=20` (`ZIP 48` Rev 1) or invalid stored PQ
-//!      signature (all-or-nothing finalization) -> `verification_or_consensus_error`.
+//! # Scope
+//! Offline model checks and shared manifest format for the pinned codec suite.
+//! The TLV and the small threshold map are local fixtures. Their synthetic tag
+//! exercises the model only. Full address and PCZT encodings have separate targets.
+
+#![deny(rustdoc::broken_intra_doc_links)]
 
 use std::collections::BTreeSet;
 use std::fs;
@@ -25,7 +12,9 @@ use std::path::Path;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
-pub const MANIFEST_SCHEMA: &str = "zcash.pqc.negative_corpus/1";
+pub const MANIFEST_SCHEMA: &str = "zcash.pqc.negative_corpus/2";
+/// The only revision supported by this corpus.
+pub const PIN: &str = "8b64dad157";
 
 /// Exact Unified Address data typecode for `DataTypecode::PqP2sh` (`unified.rs:157`).
 pub const TYPECODE_PQ_P2SH: u8 = 0x04;
@@ -48,9 +37,16 @@ pub enum RejectionClass {
 pub enum TargetComponent {
     Zip273UaPqP2shTlv,
     PcztV3PqThresholdMap,
+    /// ZIP 316 encoded text, stored as hex of UTF-8 bytes.
+    UnifiedAddress,
+    /// Full Postcard-encoded version 3 transaction container.
+    PcztV3,
+    /// Version 3 container followed by the ZIP 48 threshold body check.
+    PcztV3Threshold,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct NegativeVector {
     pub vector_id: String,
     pub target_component: TargetComponent,
@@ -60,11 +56,13 @@ pub struct NegativeVector {
     pub input_hex: String,
     pub sha256: String,
     pub expected_rejection_class: RejectionClass,
+    pub expected_upstream_error_pattern: String,
     pub upstream_commit: String,
     pub reproducer_cmd: String,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct NegativeCorpusManifest {
     pub schema: String,
     pub corpus_version: String,
@@ -78,11 +76,13 @@ pub struct ReplayReport {
     pub passed: bool,
     pub total_vectors: usize,
     pub matched_vectors: usize,
+    pub upstream_vectors_deferred: usize,
     pub failures: Vec<String>,
     pub manifest_sha256: String,
 }
 
-fn sha256_hex(bytes: &[u8]) -> String {
+/// Lowercase SHA-256 digest of a corpus input.
+pub fn sha256_hex(bytes: &[u8]) -> String {
     let mut h = Sha256::new();
     h.update(bytes);
     hex::encode(h.finalize())
@@ -188,7 +188,7 @@ pub fn validate_ua_pq_p2sh_tlv(bytes: &[u8]) -> Result<(), (RejectionClass, Stri
     Ok(())
 }
 
-/// Canonical PCZT v3 PQ threshold map encoding used to test the exact `pczt/src/v3.rs` rules:
+/// Local model of canonicality rules. This map is not a PCZT wire encoding.
 /// `[magic: "PCZT"][version: u32 LE = 3][entry_count: CompactSize]` followed by strictly sorted,
 /// unique key-value entries:
 /// - Key `0x01` (value 2B): `[threshold_m: u8][total_keys_n: u8]` (ZIP 48 Rev 1 requires `2 <= n <= 20` and `1 <= m <= n`)
@@ -339,7 +339,7 @@ pub fn validate_pczt_v3_pq_map(bytes: &[u8]) -> Result<(), (RejectionClass, Stri
     let tag = sig_tag.ok_or_else(|| {
         (
             RejectionClass::VerificationOrConsensusError,
-            "missing stored PQ signature".to_string(),
+            "missing model tag".to_string(),
         )
     })?;
     let mut h = Sha256::new();
@@ -349,24 +349,28 @@ pub fn validate_pczt_v3_pq_map(bytes: &[u8]) -> Result<(), (RejectionClass, Stri
     if tag != expected[..8] {
         return Err((
             RejectionClass::VerificationOrConsensusError,
-            "stored PQ input signature failed verification (all-or-nothing finalizer)".to_string(),
+            "local model tag mismatch".to_string(),
         ));
     }
     Ok(())
 }
 
+/// Validate a model input. Wire cases require the separate upstream crate.
 pub fn validate_vector(
     target: TargetComponent,
     bytes: &[u8],
-) -> Result<(), (RejectionClass, String)> {
+) -> Option<Result<(), (RejectionClass, String)>> {
     match target {
-        TargetComponent::Zip273UaPqP2shTlv => validate_ua_pq_p2sh_tlv(bytes),
-        TargetComponent::PcztV3PqThresholdMap => validate_pczt_v3_pq_map(bytes),
+        TargetComponent::Zip273UaPqP2shTlv => Some(validate_ua_pq_p2sh_tlv(bytes)),
+        TargetComponent::PcztV3PqThresholdMap => Some(validate_pczt_v3_pq_map(bytes)),
+        TargetComponent::UnifiedAddress
+        | TargetComponent::PcztV3
+        | TargetComponent::PcztV3Threshold => None,
     }
 }
 
-/// Build the 14-vector upstream-aligned negative corpus pinned to `librustzcash@8b64dad157`.
-pub fn build_reference_manifest(upstream_commit: &str) -> NegativeCorpusManifest {
+/// Build the fifteen offline reference cases for the manifest.
+pub fn build_reference_manifest() -> NegativeCorpusManifest {
     let valid_ua = encode_valid_ua_pq_p2sh_tlv(PQ_SCHEME_BONSAI, [0xA5u8; 32]);
     let valid_pczt = encode_valid_pczt_v3_pq_map(2, 3);
 
@@ -388,7 +392,8 @@ pub fn build_reference_manifest(upstream_commit: &str) -> NegativeCorpusManifest
             input_hex,
             sha256,
             expected_rejection_class: expected,
-            upstream_commit: upstream_commit.to_string(),
+            expected_upstream_error_pattern: "not_applicable:offline_model".into(),
+            upstream_commit: PIN.to_string(),
             reproducer_cmd: format!(
                 "cargo run --bin zcash-pqc-kat -- replay corpus/negative/manifest.json --only {id}"
             ),
@@ -583,7 +588,7 @@ pub fn build_reference_manifest(upstream_commit: &str) -> NegativeCorpusManifest
             TargetComponent::PcztV3PqThresholdMap,
             "pczt/src/v3.rs:all-or-nothing-pq-sig",
             "single_byte_sig_flip",
-            "Single-bit flip in stored PQ signature on a syntactically valid 2-of-3 PCZT v3 input.",
+            "Single-bit flip in the local 2-of-3 model tag. No signature is verified.",
             pczt_bad_sig,
             RejectionClass::VerificationOrConsensusError,
         ),
@@ -591,9 +596,9 @@ pub fn build_reference_manifest(upstream_commit: &str) -> NegativeCorpusManifest
 
     NegativeCorpusManifest {
         schema: MANIFEST_SCHEMA.to_string(),
-        corpus_version: "0.2.0-proto".to_string(),
+        corpus_version: env!("CARGO_PKG_VERSION").to_string(),
         upstream_repo: "zcash/librustzcash".to_string(),
-        upstream_commit: upstream_commit.to_string(),
+        upstream_commit: PIN.to_string(),
         vectors,
     }
 }
@@ -608,6 +613,14 @@ pub fn replay_manifest_file(path: &Path, only_id: Option<&str>) -> Result<Replay
         return Err(format!("Unexpected manifest schema: {}", manifest.schema));
     }
 
+    if manifest.upstream_repo != "zcash/librustzcash"
+        || manifest.upstream_commit != PIN
+        || manifest.corpus_version != env!("CARGO_PKG_VERSION")
+    {
+        return Err("Unexpected corpus version or upstream pin".into());
+    }
+    let expected = build_reference_manifest();
+    let mut deferred = 0;
     let mut seen_ids = BTreeSet::new();
     let mut failures = Vec::new();
     let mut total = 0usize;
@@ -623,7 +636,10 @@ pub fn replay_manifest_file(path: &Path, only_id: Option<&str>) -> Result<Replay
                 continue;
             }
         }
-        total += 1;
+        if v.upstream_commit != PIN {
+            failures.push(format!("{}: incorrect upstream revision", v.vector_id));
+            continue;
+        }
 
         let decoded = match hex::decode(&v.input_hex) {
             Ok(b) => b,
@@ -641,11 +657,17 @@ pub fn replay_manifest_file(path: &Path, only_id: Option<&str>) -> Result<Replay
             continue;
         }
 
-        match validate_vector(v.target_component, &decoded) {
-            Ok(()) => failures.push(format!(
-                "{}: SECURITY REGRESSION — malformed vector was ACCEPTED!",
-                v.vector_id
-            )),
+        let Some(outcome) = validate_vector(v.target_component, &decoded) else {
+            deferred += 1;
+            continue;
+        };
+        if v.expected_upstream_error_pattern != "not_applicable:offline_model" {
+            failures.push(format!("{}: incorrect model provenance", v.vector_id));
+            continue;
+        }
+        total += 1;
+        match outcome {
+            Ok(()) => failures.push(format!("{}: model accepted a negative case", v.vector_id)),
             Err((actual_class, reason)) => {
                 if actual_class != v.expected_rejection_class {
                     failures.push(format!(
@@ -659,14 +681,22 @@ pub fn replay_manifest_file(path: &Path, only_id: Option<&str>) -> Result<Replay
         }
     }
 
+    for model in &expected.vectors {
+        if !seen_ids.contains(&model.vector_id) {
+            failures.push(format!("missing reference case {}", model.vector_id));
+        }
+    }
     if total == 0 {
-        failures.push("Zero vectors replayed (check --only filter)".to_string());
+        failures.push(
+            "No model cases selected. Use zcash-pqc-kat-upstream for wire cases.".to_string(),
+        );
     }
 
     Ok(ReplayReport {
         passed: failures.is_empty(),
         total_vectors: total,
         matched_vectors: matched,
+        upstream_vectors_deferred: deferred,
         failures,
         manifest_sha256,
     })
@@ -680,18 +710,21 @@ mod tests {
     fn valid_upstream_aligned_vectors_pass() {
         let ua = encode_valid_ua_pq_p2sh_tlv(PQ_SCHEME_BONSAI, [0xA5u8; 32]);
         assert_eq!(ua.len(), 35); // 1 typecode + 1 len + 33 receiver
-        assert!(validate_vector(TargetComponent::Zip273UaPqP2shTlv, &ua).is_ok());
+        assert!(validate_vector(TargetComponent::Zip273UaPqP2shTlv, &ua) == Some(Ok(())));
 
         let pczt = encode_valid_pczt_v3_pq_map(2, 3);
-        assert!(validate_vector(TargetComponent::PcztV3PqThresholdMap, &pczt).is_ok());
+        assert!(validate_vector(TargetComponent::PcztV3PqThresholdMap, &pczt) == Some(Ok(())));
     }
 
     #[test]
     fn reference_15_vector_manifest_replays_100_percent_and_catches_drift() {
-        let manifest = build_reference_manifest("8b64dad157");
+        let manifest = build_reference_manifest();
         assert_eq!(manifest.vectors.len(), 15);
 
-        let tmp = std::env::temp_dir().join("zcash_pqc_kat_v2_test_manifest.json");
+        let tmp = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../target")
+            .join(format!("kat-manifest-{}.json", std::process::id()));
+        fs::create_dir_all(tmp.parent().expect("target directory")).expect("create target");
         fs::write(&tmp, serde_json::to_string_pretty(&manifest).expect("json")).expect("write");
 
         let rep = replay_manifest_file(&tmp, None).expect("replay");
@@ -708,6 +741,13 @@ mod tests {
             .iter()
             .any(|f| f.contains("rejection class drift")));
 
+        drifted.vectors.remove(0);
+        fs::write(&tmp, serde_json::to_vec(&drifted).expect("json")).expect("write");
+        let missing = replay_manifest_file(&tmp, None).expect("replay incomplete");
+        assert!(missing
+            .failures
+            .iter()
+            .any(|s| s.contains("missing reference")));
         let _ = fs::remove_file(&tmp);
     }
 }

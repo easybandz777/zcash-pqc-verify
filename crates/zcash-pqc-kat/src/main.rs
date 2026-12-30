@@ -8,7 +8,7 @@ use zcash_pqc_kat::{build_reference_manifest, replay_manifest_file};
 fn usage() -> ! {
     eprintln!(
         "Usage:\n  zcash-pqc-kat replay <manifest.json> [--only <vector_id>]\n  \
-         zcash-pqc-kat generate <out_manifest.json> [--upstream-commit <sha>]"
+         zcash-pqc-kat generate-reference <out_manifest.json>"
     );
     std::process::exit(2);
 }
@@ -46,15 +46,12 @@ fn main() -> ExitCode {
                 }
             }
         }
-        "generate" => {
+        "generate-reference" => {
             let out = PathBuf::from(&args[2]);
-            let mut commit = String::from("8b64dad157");
-            if args.len() == 5 && args[3] == "--upstream-commit" {
-                commit = args[4].clone();
-            } else if args.len() != 3 {
+            if args.len() != 3 {
                 usage();
             }
-            let manifest = build_reference_manifest(&commit);
+            let manifest = build_reference_manifest();
             let json = match serde_json::to_string_pretty(&manifest) {
                 Ok(s) => format!("{s}\n"),
                 Err(e) => {

@@ -1,0 +1,48 @@
+[package]
+name = "zcash-codec-templates"
+version = "0.3.0-proto"
+edition = "2021"
+license = "MIT"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+# Deliberately isolated from the verification workspace.
+[workspace]
+
+[dependencies]
+libfuzzer-sys = "0.4"
+pczt = { git = "https://github.com/zcash/librustzcash", rev = "8b64dad157", default-features = false }
+zcash_address = { git = "https://github.com/zcash/librustzcash", rev = "8b64dad157" }
+zcash_primitives = { git = "https://github.com/zcash/librustzcash", rev = "8b64dad157", default-features = false }
+zcash_protocol = { git = "https://github.com/zcash/librustzcash", rev = "8b64dad157" }
+zip321 = { git = "https://github.com/zcash/librustzcash", rev = "8b64dad157" }
+
+[[bin]]
+name = "transaction"
+path = "fuzz_targets/transaction.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "pczt"
+path = "fuzz_targets/pczt.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "zip321"
+path = "fuzz_targets/zip321.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "unified_address"
+path = "fuzz_targets/unified_address.rs"
+test = false
+doc = false
+bench = false

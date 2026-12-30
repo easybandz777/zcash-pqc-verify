@@ -1,0 +1,309 @@
+%PDF-1.4
+%“Œ‹ž ReportLab Generated PDF document (opensource)
+1 0 obj
+<<
+/F1 2 0 R /F2 3 0 R /F3 4 0 R /F4 5 0 R
+>>
+endobj
+2 0 obj
+<<
+/BaseFont /Helvetica /Encoding /WinAnsiEncoding /Name /F1 /Subtype /Type1 /Type /Font
+>>
+endobj
+3 0 obj
+<<
+/BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding /Name /F2 /Subtype /Type1 /Type /Font
+>>
+endobj
+4 0 obj
+<<
+/BaseFont /Courier /Encoding /WinAnsiEncoding /Name /F3 /Subtype /Type1 /Type /Font
+>>
+endobj
+5 0 obj
+<<
+/BaseFont /Courier-Bold /Encoding /WinAnsiEncoding /Name /F4 /Subtype /Type1 /Type /Font
+>>
+endobj
+6 0 obj
+<<
+/A <<
+/S /URI /Type /Action /URI (https://github.com/zcash/librustzcash/blob/8b64dad157d4119c081f944128f9b2882e03abbf/components/zcash_address/src/kind/unified/pq.rs#L21-L27)
+>> /Border [ 0 0 0 ] /Rect [ 42 481 160.548 494 ] /Subtype /Link /Type /Annot
+>>
+endobj
+7 0 obj
+<<
+/A <<
+/S /URI /Type /Action /URI (https://github.com/zcash/librustzcash/blob/8b64dad157d4119c081f944128f9b2882e03abbf/pczt/src/v3.rs#L198-L238)
+>> /Border [ 0 0 0 ] /Rect [ 198 481 276.516 494 ] /Subtype /Link /Type /Annot
+>>
+endobj
+8 0 obj
+<<
+/A <<
+/S /URI /Type /Action /URI (https://github.com/zcash/librustzcash/blob/8b64dad157d4119c081f944128f9b2882e03abbf/zcash_transparent/src/bundle/pq/threshold.rs#L208-L232)
+>> /Border [ 0 0 0 ] /Rect [ 323 481 414.521 494 ] /Subtype /Link /Type /Annot
+>>
+endobj
+9 0 obj
+<<
+/A <<
+/S /URI /Type /Action /URI (https://github.com/zcash/librustzcash/blob/8b64dad157d4119c081f944128f9b2882e03abbf/pczt/src/common.rs#L584-L610)
+>> /Border [ 0 0 0 ] /Rect [ 42 151 158.523 164 ] /Subtype /Link /Type /Annot
+>>
+endobj
+10 0 obj
+<<
+/A <<
+/S /URI /Type /Action /URI (https://github.com/easybandz777/zcash-pqc-verify)
+>> /Border [ 0 0 0 ] /Rect [ 42 22 227.553 35 ] /Subtype /Link /Type /Annot
+>>
+endobj
+11 0 obj
+<<
+/Annots [ 6 0 R 7 0 R 8 0 R 9 0 R 10 0 R ] /Contents 15 0 R /MediaBox [ 0 0 612 792 ] /Parent 14 0 R /Resources <<
+/Font 1 0 R /ProcSet [ /PDF /Text /ImageB /ImageC /ImageI ]
+>> /Rotate 0 
+  /Trans <<
+
+>> /Type /Page
+>>
+endobj
+12 0 obj
+<<
+/PageMode /UseNone /Pages 14 0 R /Type /Catalog
+>>
+endobj
+13 0 obj
+<<
+/Author (QUANT LAB USA INC) /CreationDate (D:20261230035514+00'00') /Creator (zcash-pqc-verify) /Keywords () /ModDate (D:20261230035514+00'00') /Producer (ReportLab PDF Library - \(opensource\)) 
+  /Subject (Pinned codec results, dependency provenance and review limits) /Title (Zcash post-quantum conformance | ZCG 690) /Trapped /False
+>>
+endobj
+14 0 obj
+<<
+/Count 1 /Kids [ 11 0 R ] /Type /Pages
+>>
+endobj
+15 0 obj
+<<
+/Length 6900
+>>
+stream
+1 0 0 1 0 0 cm  BT /F1 12 Tf 14.4 TL ET
+.066667 .184314 .219608 rg
+n 0 658 612 134 re f*
+.976471 .733333 .278431 rg
+n 42 752 6 13 re f*
+.976471 .733333 .278431 rg
+BT /F2 9 Tf 10.8 TL ET
+BT 1 0 0 1 56 755 Tm (ZCG 690    /    ENGINEERING REVIEW) Tj T* ET
+.843137 .913725 .886275 rg
+BT /F3 9 Tf 10.8 TL ET
+BT 1 0 0 1 450 755 Tm (v0.3.0-proto   /   MIT) Tj T* ET
+1 1 1 rg
+BT /F2 29 Tf 34.8 TL ET
+BT 1 0 0 1 42 714 Tm (Zcash post-quantum conformance) Tj T* ET
+.843137 .913725 .886275 rg
+BT /F1 12 Tf 14.4 TL ET
+BT 1 0 0 1 42 688 Tm (Pinned Rust codecs, reproducible dependency paths and a source review inventory.) Tj T* ET
+0 .454902 .396078 rg
+BT /F4 11 Tf 13.2 TL ET
+BT 1 0 0 1 42 626 Tm (01) Tj T* ET
+.066667 .184314 .219608 rg
+BT /F2 15 Tf 18 TL ET
+BT 1 0 0 1 69 626 Tm (Where a negative case fails matters) Tj T* ET
+.066667 .184314 .219608 rg
+BT /F1 10 Tf 12 TL ET
+BT 1 0 0 1 42 605 Tm (All 14 wire cases matched the expected behavior at librustzcash 8b64dad157. 15 local model cases also passed.) Tj T* ET
+.066667 .184314 .219608 rg
+BT /F1 10 Tf 12 TL ET
+BT 1 0 0 1 42 590 Tm (Four wire inputs decode successfully. Replay fails if a rejection moves to a different stage or changes error variant.) Tj T* ET
+0 .454902 .396078 rg
+n 42 559 3 16 re f*
+.066667 .184314 .219608 rg
+BT /F2 12 Tf 14.4 TL ET
+BT 1 0 0 1 53 563 Tm (10) Tj T* ET
+.066667 .184314 .219608 rg
+BT /F2 10 Tf 12 TL ET
+BT 1 0 0 1 78 563 Tm (Parser rejection) Tj T* ET
+.066667 .184314 .219608 rg
+BT /F1 9.5 Tf 11.4 TL ET
+BT 1 0 0 1 186 563 Tm (Receiver length, F4Jumble, padding, duplicates and PCZT canonicality) Tj T* ET
+.294118 .454902 .588235 rg
+n 42 532 3 16 re f*
+.066667 .184314 .219608 rg
+BT /F2 12 Tf 14.4 TL ET
+BT 1 0 0 1 53 536 Tm (2) Tj T* ET
+.066667 .184314 .219608 rg
+BT /F2 10 Tf 12 TL ET
+BT 1 0 0 1 78 536 Tm (ZIP 48 body check) Tj T* ET
+.066667 .184314 .219608 rg
+BT /F1 9.5 Tf 11.4 TL ET
+BT 1 0 0 1 186 536 Tm (PCZT parses. The upstream threshold check rejects 1 and 21 keys.) Tj T* ET
+.776471 .513725 .086275 rg
+n 42 505 3 16 re f*
+.066667 .184314 .219608 rg
+BT /F2 12 Tf 14.4 TL ET
+BT 1 0 0 1 53 509 Tm (2) Tj T* ET
+.066667 .184314 .219608 rg
+BT /F2 10 Tf 12 TL ET
+BT 1 0 0 1 78 509 Tm (Local payment rule) Tj T* ET
+.066667 .184314 .219608 rg
+BT /F1 9.5 Tf 11.4 TL ET
+BT 1 0 0 1 186 509 Tm (Both address decoders preserve scheme bytes 0 and 2. Local policy rejects them.) Tj T* ET
+0 .454902 .396078 rg
+BT /F2 9 Tf 10.8 TL ET
+BT 1 0 0 1 42 484 Tm (Address scheme semantics) Tj T* ET
+0 .454902 .396078 rg
+n 42 481.45 118.548 .55 re f*
+0 .454902 .396078 rg
+BT /F2 9 Tf 10.8 TL ET
+BT 1 0 0 1 198 484 Tm (PCZT v3 decoding) Tj T* ET
+0 .454902 .396078 rg
+n 198 481.45 78.516 .55 re f*
+0 .454902 .396078 rg
+BT /F2 9 Tf 10.8 TL ET
+BT 1 0 0 1 323 484 Tm (Threshold body rules) Tj T* ET
+0 .454902 .396078 rg
+n 323 481.45 91.521 .55 re f*
+.827451 .870588 .858824 rg
+n 42 466 528 1 re f*
+0 .454902 .396078 rg
+BT /F4 11 Tf 13.2 TL ET
+BT 1 0 0 1 42 439 Tm (02) Tj T* ET
+.066667 .184314 .219608 rg
+BT /F2 15 Tf 18 TL ET
+BT 1 0 0 1 69 439 Tm (Which dependencies bring in a second version?) Tj T* ET
+.066667 .184314 .219608 rg
+BT /F1 10 Tf 12 TL ET
+BT 1 0 0 1 42 417 Tm (Both CBOMs passed CycloneDX 1.6 validation. Among shared cryptographic crates, 20 matched and 17 differed.) Tj T* ET
+.968627 .976471 .968627 rg
+n 42 330 528 74 re f*
+.270588 .380392 .415686 rg
+BT /F2 8 Tf 9.6 TL ET
+BT 1 0 0 1 51 388 Tm (SNAPSHOT) Tj T* ET
+.270588 .380392 .415686 rg
+BT /F2 8 Tf 9.6 TL ET
+BT 1 0 0 1 251 388 Tm (PACKAGES) Tj T* ET
+.270588 .380392 .415686 rg
+BT /F2 8 Tf 9.6 TL ET
+BT 1 0 0 1 334 388 Tm (EDGES) Tj T* ET
+.270588 .380392 .415686 rg
+BT /F2 8 Tf 9.6 TL ET
+BT 1 0 0 1 405 388 Tm (DUPLICATE CRATES) Tj T* ET
+.066667 .184314 .219608 rg
+BT /F3 10 Tf 12 TL ET
+BT 1 0 0 1 51 366 Tm (librustzcash @ 8b64dad157) Tj T* ET
+.066667 .184314 .219608 rg
+BT /F2 10 Tf 12 TL ET
+BT 1 0 0 1 251 366 Tm (734) Tj T* ET
+.066667 .184314 .219608 rg
+BT /F2 10 Tf 12 TL ET
+BT 1 0 0 1 334 366 Tm (2,787) Tj T* ET
+.066667 .184314 .219608 rg
+BT /F3 10 Tf 12 TL ET
+BT 1 0 0 1 405 366 Tm (ripemd, sha2, sha3) Tj T* ET
+.066667 .184314 .219608 rg
+BT /F3 10 Tf 12 TL ET
+BT 1 0 0 1 51 345 Tm (zebra @ 42a0218c69) Tj T* ET
+.066667 .184314 .219608 rg
+BT /F2 10 Tf 12 TL ET
+BT 1 0 0 1 251 345 Tm (723) Tj T* ET
+.066667 .184314 .219608 rg
+BT /F2 10 Tf 12 TL ET
+BT 1 0 0 1 334 345 Tm (2,538) Tj T* ET
+.066667 .184314 .219608 rg
+BT /F3 10 Tf 12 TL ET
+BT 1 0 0 1 405 345 Tm (ripemd, sha2) Tj T* ET
+.066667 .184314 .219608 rg
+BT /F2 10 Tf 12 TL ET
+BT 1 0 0 1 42 309 Tm (Two paths to SHA-3 in librustzcash) Tj T* ET
+0 .454902 .396078 rg
+BT /F3 9 Tf 10.8 TL ET
+BT 1 0 0 1 42 290 Tm (eip681@0.1.0  >  sha3@0.10.8) Tj T* ET
+0 .454902 .396078 rg
+BT /F3 9 Tf 10.8 TL ET
+BT 1 0 0 1 42 275 Tm (zcash_client_backend@0.26.0  >  arti-client@0.49.0  >  tor-llcrypto@0.49.0  >  sha3@0.12.0) Tj T* ET
+.270588 .380392 .415686 rg
+BT /F1 9.6 Tf 11.52 TL ET
+BT 1 0 0 1 42 254 Tm (The lockfile records resolved dependencies, including optional and development code. Runtime usage may differ.) Tj T* ET
+.827451 .870588 .858824 rg
+n 42 237 528 1 re f*
+0 .454902 .396078 rg
+BT /F4 11 Tf 13.2 TL ET
+BT 1 0 0 1 42 211 Tm (03) Tj T* ET
+.066667 .184314 .219608 rg
+BT /F2 15 Tf 18 TL ET
+BT 1 0 0 1 69 211 Tm (What can a reviewer confirm in source?) Tj T* ET
+.066667 .184314 .219608 rg
+BT /F1 10 Tf 12 TL ET
+BT 1 0 0 1 42 190 Tm (The Rust AST inventory selected 51 declarations in 77 files. Names and documentation can also match public types.) Tj T* ET
+.066667 .184314 .219608 rg
+BT /F1 10 Tf 12 TL ET
+BT 1 0 0 1 42 174 Tm (In PCZT, SecretKeyBytes has a ZeroizeOnDrop marker, calls zeroize in Drop and prints a literal in Debug.) Tj T* ET
+0 .454902 .396078 rg
+BT /F2 9 Tf 10.8 TL ET
+BT 1 0 0 1 42 154 Tm (Inspect the implementation) Tj T* ET
+0 .454902 .396078 rg
+n 42 151.45 116.523 .55 re f*
+.270588 .380392 .415686 rg
+BT /F1 9.5 Tf 11.4 TL ET
+BT 1 0 0 1 182 154 Tm (These observations do not establish timing behavior or complete memory erasure.) Tj T* ET
+.066667 .184314 .219608 rg
+n 42 63 528 72 re f*
+.976471 .733333 .278431 rg
+BT /F2 8 Tf 9.6 TL ET
+BT 1 0 0 1 54 117 Tm (REPRODUCE THE FIXED CORPUS) Tj T* ET
+1 1 1 rg
+BT /F3 9.5 Tf 11.4 TL ET
+BT 1 0 0 1 54 99 Tm (cargo run --locked -p zcash-pqc-kat-upstream -- replay corpus/negative/manifest.json) Tj T* ET
+.843137 .913725 .886275 rg
+BT /F3 9 Tf 10.8 TL ET
+BT 1 0 0 1 54 77 Tm (Manifest SHA-256  43f8068be036dbf5219d756b86d7c463d07f0b75f08ec7a58e842ea011b31e28) Tj T* ET
+.270588 .380392 .415686 rg
+BT /F1 9.4 Tf 11.28 TL ET
+BT 1 0 0 1 42 44 Tm (External prototype. No consensus execution, signature verification or fuzz campaign. No upstream changes required.) Tj T* ET
+0 .454902 .396078 rg
+BT /F2 9 Tf 10.8 TL ET
+BT 1 0 0 1 42 25 Tm (github.com/easybandz777/zcash-pqc-verify) Tj T* ET
+0 .454902 .396078 rg
+n 42 22.45 185.553 .55 re f*
+.270588 .380392 .415686 rg
+BT /F2 9 Tf 10.8 TL ET
+BT 1 0 0 1 439 25 Tm (QUANT LAB USA INC    /    1) Tj T* ET
+ 
+endstream
+endobj
+xref
+0 16
+0000000000 65535 f 
+0000000061 00000 n 
+0000000122 00000 n 
+0000000229 00000 n 
+0000000341 00000 n 
+0000000446 00000 n 
+0000000556 00000 n 
+0000000830 00000 n 
+0000001074 00000 n 
+0000001348 00000 n 
+0000001595 00000 n 
+0000001777 00000 n 
+0000002016 00000 n 
+0000002086 00000 n 
+0000002445 00000 n 
+0000002506 00000 n 
+trailer
+<<
+/ID 
+[<8132c62a1189bcafdba784b6d7bf24ab><8132c62a1189bcafdba784b6d7bf24ab>]
+% ReportLab generated PDF document -- digest (opensource)
+
+/Info 13 0 R
+/Root 12 0 R
+/Size 16
+>>
+startxref
+9458
+%%EOF

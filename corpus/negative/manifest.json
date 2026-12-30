@@ -1,6 +1,6 @@
 {
-  "schema": "zcash.pqc.negative_corpus/1",
-  "corpus_version": "0.2.0-proto",
+  "schema": "zcash.pqc.negative_corpus/2",
+  "corpus_version": "0.3.0-proto",
   "upstream_repo": "zcash/librustzcash",
   "upstream_commit": "8b64dad157",
   "vectors": [
@@ -13,6 +13,7 @@
       "input_hex": "042101a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5",
       "sha256": "e28e500e22140fced21fded24756af77708b61c35e05593e2c23db94ea052101",
       "expected_rejection_class": "parse_error",
+      "expected_upstream_error_pattern": "not_applicable:offline_model",
       "upstream_commit": "8b64dad157",
       "reproducer_cmd": "cargo run --bin zcash-pqc-kat -- replay corpus/negative/manifest.json --only neg-zip273-ua-001-truncated-receiver"
     },
@@ -25,6 +26,7 @@
       "input_hex": "042001a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5",
       "sha256": "92de8770db49472fb8064b8946cc3a060854d4f81d5e61cfd25dbd641b9f3bca",
       "expected_rejection_class": "parse_error",
+      "expected_upstream_error_pattern": "not_applicable:offline_model",
       "upstream_commit": "8b64dad157",
       "reproducer_cmd": "cargo run --bin zcash-pqc-kat -- replay corpus/negative/manifest.json --only neg-zip273-ua-002-length-prefix-32"
     },
@@ -37,6 +39,7 @@
       "input_hex": "04fd210001a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5",
       "sha256": "91b58feb1d3fb9f6b2f94dd4311e0e10369efedba94ca643c86266e0e556c6d1",
       "expected_rejection_class": "parse_error",
+      "expected_upstream_error_pattern": "not_applicable:offline_model",
       "upstream_commit": "8b64dad157",
       "reproducer_cmd": "cargo run --bin zcash-pqc-kat -- replay corpus/negative/manifest.json --only neg-zip273-ua-003-noncanonical-varint"
     },
@@ -49,6 +52,7 @@
       "input_hex": "042101a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a500",
       "sha256": "479f0c6a577f80211118bfdc231931abd1cba12e0e1219d33ce0c4ed63822895",
       "expected_rejection_class": "parse_error",
+      "expected_upstream_error_pattern": "not_applicable:offline_model",
       "upstream_commit": "8b64dad157",
       "reproducer_cmd": "cargo run --bin zcash-pqc-kat -- replay corpus/negative/manifest.json --only neg-zip273-ua-004-trailing-byte"
     },
@@ -61,6 +65,7 @@
       "input_hex": "052101a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5",
       "sha256": "8fd836094dad8c05d1bb830ed09b9d84052d39522c0368cacd170c15c9056c0b",
       "expected_rejection_class": "parse_error",
+      "expected_upstream_error_pattern": "not_applicable:offline_model",
       "upstream_commit": "8b64dad157",
       "reproducer_cmd": "cargo run --bin zcash-pqc-kat -- replay corpus/negative/manifest.json --only neg-zip273-ua-005-unknown-typecode"
     },
@@ -73,6 +78,7 @@
       "input_hex": "042100a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5",
       "sha256": "34504248c5a72162722ba566e608ff0c583acc41b1c35d87535317d2b94c43d9",
       "expected_rejection_class": "verification_or_consensus_error",
+      "expected_upstream_error_pattern": "not_applicable:offline_model",
       "upstream_commit": "8b64dad157",
       "reproducer_cmd": "cargo run --bin zcash-pqc-kat -- replay corpus/negative/manifest.json --only neg-zip273-ua-006-undefined-scheme-00"
     },
@@ -85,6 +91,7 @@
       "input_hex": "042102a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5",
       "sha256": "d16715c0aa5387bfa50f317c3e62ff2d69d83c2c188c670c060a0a816048e9c9",
       "expected_rejection_class": "verification_or_consensus_error",
+      "expected_upstream_error_pattern": "not_applicable:offline_model",
       "upstream_commit": "8b64dad157",
       "reproducer_cmd": "cargo run --bin zcash-pqc-kat -- replay corpus/negative/manifest.json --only neg-zip273-ua-007-undefined-scheme-02"
     },
@@ -97,6 +104,7 @@
       "input_hex": "50435a540300000003010202030201010308e6da4c877b90329f99",
       "sha256": "c94e851248ad4d2bc7a9425353fb884fca6a548042e32ed7031878f19542dde9",
       "expected_rejection_class": "parse_error",
+      "expected_upstream_error_pattern": "not_applicable:offline_model",
       "upstream_commit": "8b64dad157",
       "reproducer_cmd": "cargo run --bin zcash-pqc-kat -- replay corpus/negative/manifest.json --only neg-pczt-v3-001-trailing-data"
     },
@@ -109,6 +117,7 @@
       "input_hex": "50435a5403000000fd0300010202030201010308e6da4c877b90329f",
       "sha256": "c94bd547c08018836390d96b5c2185c87d473f808b2a3794b70d5fef03264a34",
       "expected_rejection_class": "parse_error",
+      "expected_upstream_error_pattern": "not_applicable:offline_model",
       "upstream_commit": "8b64dad157",
       "reproducer_cmd": "cargo run --bin zcash-pqc-kat -- replay corpus/negative/manifest.json --only neg-pczt-v3-002-noncanonical-varint"
     },
@@ -121,6 +130,7 @@
       "input_hex": "50435a5403000000020102020301020203",
       "sha256": "c92648a34037de2d28f12953e647af880c937af4306028c621363ce0c0b4c022",
       "expected_rejection_class": "parse_error",
+      "expected_upstream_error_pattern": "not_applicable:offline_model",
       "upstream_commit": "8b64dad157",
       "reproducer_cmd": "cargo run --bin zcash-pqc-kat -- replay corpus/negative/manifest.json --only neg-pczt-v3-003-duplicate-map-key"
     },
@@ -133,6 +143,7 @@
       "input_hex": "50435a54030000000202010101020203",
       "sha256": "7309f5b28785e3d6e0e9dda6e46379a54bef8bdf393cbf7015d1a6ceaedfe10d",
       "expected_rejection_class": "parse_error",
+      "expected_upstream_error_pattern": "not_applicable:offline_model",
       "upstream_commit": "8b64dad157",
       "reproducer_cmd": "cargo run --bin zcash-pqc-kat -- replay corpus/negative/manifest.json --only neg-pczt-v3-004-unsorted-map-keys"
     },
@@ -145,6 +156,7 @@
       "input_hex": "50435a540300000003010202030201000308e6da4c877b90329f",
       "sha256": "811510a7041e7f2159b73484502be0f80da698e152a2f1d8afd9fbb7b8fd56b7",
       "expected_rejection_class": "parse_error",
+      "expected_upstream_error_pattern": "not_applicable:offline_model",
       "upstream_commit": "8b64dad157",
       "reproducer_cmd": "cargo run --bin zcash-pqc-kat -- replay corpus/negative/manifest.json --only neg-pczt-v3-005-empty-bundle-present"
     },
@@ -157,6 +169,7 @@
       "input_hex": "50435a540300000003010201010201010308f50936a6dd705df6",
       "sha256": "30a06470cde1c635d45545d3fd8fa43a7c3a214174b8664461ad67fa16ee9245",
       "expected_rejection_class": "verification_or_consensus_error",
+      "expected_upstream_error_pattern": "not_applicable:offline_model",
       "upstream_commit": "8b64dad157",
       "reproducer_cmd": "cargo run --bin zcash-pqc-kat -- replay corpus/negative/manifest.json --only neg-pczt-v3-006-zip48-threshold-1-key"
     },
@@ -169,6 +182,7 @@
       "input_hex": "50435a540300000003010202150201010308849a441dcc72a786",
       "sha256": "45ca0f3f89824a6af24a440c2dfa15cbfdb0413be9a3f0cd96d2e129454cdd04",
       "expected_rejection_class": "verification_or_consensus_error",
+      "expected_upstream_error_pattern": "not_applicable:offline_model",
       "upstream_commit": "8b64dad157",
       "reproducer_cmd": "cargo run --bin zcash-pqc-kat -- replay corpus/negative/manifest.json --only neg-pczt-v3-007-zip48-threshold-21-keys"
     },
@@ -177,12 +191,195 @@
       "target_component": "pczt_v3_pq_threshold_map",
       "upstream_reference": "pczt/src/v3.rs:all-or-nothing-pq-sig",
       "mutation_class": "single_byte_sig_flip",
-      "description": "Single-bit flip in stored PQ signature on a syntactically valid 2-of-3 PCZT v3 input.",
+      "description": "Single-bit flip in the local 2-of-3 model tag. No signature is verified.",
       "input_hex": "50435a540300000003010202030201010308e6da4c877b90329e",
       "sha256": "2e7f1c1e15eb56408eb286c7b0127d882ed784e34d2cef13fdac5e93dbd08802",
       "expected_rejection_class": "verification_or_consensus_error",
+      "expected_upstream_error_pattern": "not_applicable:offline_model",
       "upstream_commit": "8b64dad157",
       "reproducer_cmd": "cargo run --bin zcash-pqc-kat -- replay corpus/negative/manifest.json --only neg-pczt-v3-008-invalid-stored-pq-sig"
+    },
+    {
+      "vector_id": "wire-ua-receiver-32",
+      "target_component": "unified_address",
+      "upstream_reference": "components/zcash_address/src/kind/unified.rs",
+      "mutation_class": "receiver-32",
+      "description": "32-byte PqP2sh receiver.",
+      "input_hex": "7475316839307637357367733979367238717a68706d336b3663386a757561676670326b78376b33326b677076646d34673661347a733235676e7167666d747a7661683077717a713538376c637776796b7737773335786d70",
+      "sha256": "dbf0feb6bdd4aeb19a7c1977995438b9181539e242cf1f3e2d62275adec9e3a8",
+      "expected_rejection_class": "parse_error",
+      "expected_upstream_error_pattern": "unified::ParseError::InvalidEncoding(Invalid address for typecode 4)",
+      "upstream_commit": "8b64dad157",
+      "reproducer_cmd": "cargo run --locked -p zcash-pqc-kat-upstream -- replay corpus/negative/manifest.json --only wire-ua-receiver-32"
+    },
+    {
+      "vector_id": "wire-ua-receiver-34",
+      "target_component": "unified_address",
+      "upstream_reference": "components/zcash_address/src/kind/unified.rs",
+      "mutation_class": "receiver-34",
+      "description": "34-byte PqP2sh receiver.",
+      "input_hex": "7475316e636b6c75726c30326e6c67357235786e776c74303271793338687a6c65796b6c77797978377830766d6e646e65676471397534746c666a666e323030736c6130357934386e35686e73767061363777746d37717072776e356a",
+      "sha256": "7a5d06ea66553ba8317f5adae0f9e8f9dc131d05650d67e3403c6a5375273f59",
+      "expected_rejection_class": "parse_error",
+      "expected_upstream_error_pattern": "unified::ParseError::InvalidEncoding(Invalid address for typecode 4)",
+      "upstream_commit": "8b64dad157",
+      "reproducer_cmd": "cargo run --locked -p zcash-pqc-kat-upstream -- replay corpus/negative/manifest.json --only wire-ua-receiver-34"
+    },
+    {
+      "vector_id": "wire-ua-jumble-length",
+      "target_component": "unified_address",
+      "upstream_reference": "components/zcash_address/src/kind/unified.rs",
+      "mutation_class": "jumble-length",
+      "description": "Payload one byte below the F4Jumble minimum.",
+      "input_hex": "7475317171717171717171717171717171717171717171717171717171717171717171717171717171717171717171717171717171717171717171717171716d77326d7675",
+      "sha256": "7341c6d0c6fcf606313e922dde313c7651d2c9089f121c9977af811f58a12ef0",
+      "expected_rejection_class": "parse_error",
+      "expected_upstream_error_pattern": "unified::ParseError::InvalidEncoding(F4Jumble decoding failed)",
+      "upstream_commit": "8b64dad157",
+      "reproducer_cmd": "cargo run --locked -p zcash-pqc-kat-upstream -- replay corpus/negative/manifest.json --only wire-ua-jumble-length"
+    },
+    {
+      "vector_id": "wire-ua-duplicate",
+      "target_component": "unified_address",
+      "upstream_reference": "components/zcash_address/src/kind/unified.rs",
+      "mutation_class": "duplicate",
+      "description": "Two PqP2sh receivers.",
+      "input_hex": "747531677a387a33733467736138396672396c6539386a646d72377a787a79636d3861643361326567356c706533656c74383679657875716a656a7437743875706b716638653977677570727a34777a677763357561686134376b326d6d677572386c76326334657a79353761346e35633965793364747237736174356c677371307663736538796567783635396e67637975",
+      "sha256": "d8735aa9c380bb22cfe90662dd4ae43e410535fa0598846c89802905bbdc2257",
+      "expected_rejection_class": "parse_error",
+      "expected_upstream_error_pattern": "unified::ParseError::DuplicateTypecode(PQ_P2SH)",
+      "upstream_commit": "8b64dad157",
+      "reproducer_cmd": "cargo run --locked -p zcash-pqc-kat-upstream -- replay corpus/negative/manifest.json --only wire-ua-duplicate"
+    },
+    {
+      "vector_id": "wire-ua-padding",
+      "target_component": "unified_address",
+      "upstream_reference": "components/zcash_address/src/kind/unified.rs",
+      "mutation_class": "padding",
+      "description": "Nonzero final byte in the inner HRP padding.",
+      "input_hex": "74753175307a3974647174386568376d367663706e646e647932783775733961676633757164637a3477376c6864366a3638716166686e30613661356d327471373463737176776a64673034677079776e72766167613632376d77",
+      "sha256": "6ce79a4e66f8724af8a010bfc866f4dfe18b7e80df99d72089d49e488d1d0ada",
+      "expected_rejection_class": "parse_error",
+      "expected_upstream_error_pattern": "unified::ParseError::InvalidEncoding(Invalid padding bytes)",
+      "upstream_commit": "8b64dad157",
+      "reproducer_cmd": "cargo run --locked -p zcash-pqc-kat-upstream -- replay corpus/negative/manifest.json --only wire-ua-padding"
+    },
+    {
+      "vector_id": "wire-ua-scheme-00",
+      "target_component": "unified_address",
+      "upstream_reference": "components/zcash_address/src/kind/unified.rs",
+      "mutation_class": "scheme-00",
+      "description": "Both decoders preserve the scheme. The local NU8 payment policy requires Bonsai.",
+      "input_hex": "74753138363877676866306d63333534383872757461706836667a733076726e356d6c397877683773737773703430783375736e36716568647563687a34716132763535303067396438353478676539636c397379326a3870766e",
+      "sha256": "fe31d0e719f8a66dd170608424c10c58e4acc44e819084ba056a49a6868b0c52",
+      "expected_rejection_class": "verification_or_consensus_error",
+      "expected_upstream_error_pattern": "Ok(PqP2sh) -> local::UndefinedScheme",
+      "upstream_commit": "8b64dad157",
+      "reproducer_cmd": "cargo run --locked -p zcash-pqc-kat-upstream -- replay corpus/negative/manifest.json --only wire-ua-scheme-00"
+    },
+    {
+      "vector_id": "wire-ua-scheme-02",
+      "target_component": "unified_address",
+      "upstream_reference": "components/zcash_address/src/kind/unified.rs",
+      "mutation_class": "scheme-02",
+      "description": "Both decoders preserve the scheme. The local NU8 payment policy requires Bonsai.",
+      "input_hex": "7475313633383670643676686e356738716663756e787977796579686d7339353561796730336b36363038337877687a6e3361383033326c7a67677a6174707a7967757a676c617464616b38736c6b3832306c6d736e68736c6c70",
+      "sha256": "0709014fe55063209b3f523c20e96247f01103501254839f11327857547c97ba",
+      "expected_rejection_class": "verification_or_consensus_error",
+      "expected_upstream_error_pattern": "Ok(PqP2sh) -> local::UndefinedScheme",
+      "upstream_commit": "8b64dad157",
+      "reproducer_cmd": "cargo run --locked -p zcash-pqc-kat-upstream -- replay corpus/negative/manifest.json --only wire-ua-scheme-02"
+    },
+    {
+      "vector_id": "wire-pczt-trailing",
+      "target_component": "pczt_v3",
+      "upstream_reference": "pczt/src/v3.rs",
+      "mutation_class": "trailing",
+      "description": "Extra byte after the last bundle.",
+      "input_hex": "50435a540300000007a0c69ebc0892e18497040000070b850183000000000000",
+      "sha256": "b5e5004cdb68f019c74a6aa098af99ea88fcd092f1ef499cce49742f9b98ded3",
+      "expected_rejection_class": "parse_error",
+      "expected_upstream_error_pattern": "pczt::ParseError::TrailingData",
+      "upstream_commit": "8b64dad157",
+      "reproducer_cmd": "cargo run --locked -p zcash-pqc-kat-upstream -- replay corpus/negative/manifest.json --only wire-pczt-trailing"
+    },
+    {
+      "vector_id": "wire-pczt-varint",
+      "target_component": "pczt_v3",
+      "upstream_reference": "pczt/src/v3.rs",
+      "mutation_class": "varint",
+      "description": "Overlong Postcard varint for transaction version 7.",
+      "input_hex": "50435a54030000008700a0c69ebc0892e18497040000070b8501830000000000",
+      "sha256": "fc46e484bd1523ad633aa5c796b6f0825af3267a31692dbba8680d6bf0ce5002",
+      "expected_rejection_class": "parse_error",
+      "expected_upstream_error_pattern": "pczt::ParseError::NonCanonical",
+      "upstream_commit": "8b64dad157",
+      "reproducer_cmd": "cargo run --locked -p zcash-pqc-kat-upstream -- replay corpus/negative/manifest.json --only wire-pczt-varint"
+    },
+    {
+      "vector_id": "wire-pczt-duplicate",
+      "target_component": "pczt_v3",
+      "upstream_reference": "pczt/src/v3.rs",
+      "mutation_class": "duplicate",
+      "description": "Repeated Global.proprietary key.",
+      "input_hex": "50435a540300000007a0c69ebc0892e18497040000070b85018302016b0101016b010200000000",
+      "sha256": "e0855bedf4b9871d84b20b884cf5524d11175c2fcc4861a54ad944dcd3db1843",
+      "expected_rejection_class": "parse_error",
+      "expected_upstream_error_pattern": "pczt::ParseError::NonCanonical",
+      "upstream_commit": "8b64dad157",
+      "reproducer_cmd": "cargo run --locked -p zcash-pqc-kat-upstream -- replay corpus/negative/manifest.json --only wire-pczt-duplicate"
+    },
+    {
+      "vector_id": "wire-pczt-unsorted",
+      "target_component": "pczt_v3",
+      "upstream_reference": "pczt/src/v3.rs",
+      "mutation_class": "unsorted",
+      "description": "Out-of-order Global.proprietary keys.",
+      "input_hex": "50435a540300000007a0c69ebc0892e18497040000070b85018302017a0001610000000000",
+      "sha256": "370246610078d01cbcca381670c9609c72d9271fd810b990f2e61d5ef890d6f4",
+      "expected_rejection_class": "parse_error",
+      "expected_upstream_error_pattern": "pczt::ParseError::NonCanonical",
+      "upstream_commit": "8b64dad157",
+      "reproducer_cmd": "cargo run --locked -p zcash-pqc-kat-upstream -- replay corpus/negative/manifest.json --only wire-pczt-unsorted"
+    },
+    {
+      "vector_id": "wire-pczt-empty",
+      "target_component": "pczt_v3",
+      "upstream_reference": "pczt/src/v3.rs",
+      "mutation_class": "empty",
+      "description": "Present transparent bundle with four empty lists.",
+      "input_hex": "50435a540300000007a0c69ebc0892e18497040000070b850183000100000000000000",
+      "sha256": "9da6ca1f049d5c671d3752827441b35761c10d29e3586907336765d9ed6548cb",
+      "expected_rejection_class": "parse_error",
+      "expected_upstream_error_pattern": "pczt::ParseError::NonCanonical",
+      "upstream_commit": "8b64dad157",
+      "reproducer_cmd": "cargo run --locked -p zcash-pqc-kat-upstream -- replay corpus/negative/manifest.json --only wire-pczt-empty"
+    },
+    {
+      "vector_id": "wire-pczt-threshold-1",
+      "target_component": "pczt_v3_threshold",
+      "upstream_reference": "zcash_transparent/src/bundle/pq/threshold.rs",
+      "mutation_class": "threshold-1",
+      "description": "Canonical PCZT. The ZIP 48 threshold body check rejects this key count.",
+      "input_hex": "50435a540300000007a0c69ebc0892e18497040000070b85018300010000011111111111111111111111111111111111111111111111111111111111111111000000000012000184aafddf2ede7bef7fe568aed68959c35439fd36883aaba146232d0503bff8ae012c2801010101010101010101010101010101010101010101010101010101010101010101010101010101ba519c00000000000000",
+      "sha256": "b2e870c94ee890acdc503405c78bf71f6b259d35bb255c69260bfc046bbe5970",
+      "expected_rejection_class": "verification_or_consensus_error",
+      "expected_upstream_error_pattern": "Ok(Pczt) -> ThresholdBodyError::KeyCount(1)",
+      "upstream_commit": "8b64dad157",
+      "reproducer_cmd": "cargo run --locked -p zcash-pqc-kat-upstream -- replay corpus/negative/manifest.json --only wire-pczt-threshold-1"
+    },
+    {
+      "vector_id": "wire-pczt-threshold-21",
+      "target_component": "pczt_v3_threshold",
+      "upstream_reference": "zcash_transparent/src/bundle/pq/threshold.rs",
+      "mutation_class": "threshold-21",
+      "description": "Canonical PCZT. The ZIP 48 threshold body check rejects this key count.",
+      "input_hex": "50435a540300000007a0c69ebc0892e18497040000070b8501830001000001111111111111111111111111111111111111111111111111111111111111111100000000001200018698fb09516c429fcb86c7b85d8e9d2963e3cba2856bbd706da732fff90d61be01f4062801010101010101010101010101010101010101010101010101010101010101010101010101010101ba2802020202020202020202020202020202020202020202020202020202020202020202020202020202bc2803030303030303030303030303030303030303030303030303030303030303030303030303030303bc2804040404040404040404040404040404040404040404040404040404040404040404040404040404bc2805050505050505050505050505050505050505050505050505050505050505050505050505050505bc2806060606060606060606060606060606060606060606060606060606060606060606060606060606bc2807070707070707070707070707070707070707070707070707070707070707070707070707070707bc2808080808080808080808080808080808080808080808080808080808080808080808080808080808bc2809090909090909090909090909090909090909090909090909090909090909090909090909090909bc280a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0abc280b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0bbc280c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0cbc280d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0dbc280e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0ebc280f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0fbc2810101010101010101010101010101010101010101010101010101010101010101010101010101010bc2811111111111111111111111111111111111111111111111111111111111111111111111111111111bc2812121212121212121212121212121212121212121212121212121212121212121212121212121212bc2813131313131313131313131313131313131313131313131313131313131313131313131313131313bc2814141414141414141414141414141414141414141414141414141414141414141414141414141414bc2815151515151515151515151515151515151515151515151515151515151515151515151515151515bc519c00000000000000",
+      "sha256": "85aee834c7f23a86d9c6d2b2c7cd027d00a756f5d3273c175a37a9462f873373",
+      "expected_rejection_class": "verification_or_consensus_error",
+      "expected_upstream_error_pattern": "Ok(Pczt) -> ThresholdBodyError::KeyCount(21)",
+      "upstream_commit": "8b64dad157",
+      "reproducer_cmd": "cargo run --locked -p zcash-pqc-kat-upstream -- replay corpus/negative/manifest.json --only wire-pczt-threshold-21"
     }
   ]
 }

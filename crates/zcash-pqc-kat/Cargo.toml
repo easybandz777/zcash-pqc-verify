@@ -5,6 +5,10 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
+homepage.workspace = true
+authors.workspace = true
+keywords.workspace = true
+categories.workspace = true
 description = "Versioned negative-corpus manifest & fail-closed rejection-class verifier for Zcash post-quantum framing."
 
 [dependencies]

@@ -1,0 +1,146 @@
+{
+  "schema": "zcash.pqc.evidence/1",
+  "version": "0.3.0-proto",
+  "librustzcash": "8b64dad157d4119c081f944128f9b2882e03abbf",
+  "codec": {
+    "wire": 14,
+    "offline": 15,
+    "parse": 10,
+    "policy": 2,
+    "threshold": 2
+  },
+  "wire_observations": [
+    {
+      "input_sha256": "dbf0feb6bdd4aeb19a7c1977995438b9181539e242cf1f3e2d62275adec9e3a8",
+      "observed_class": "parse_error",
+      "observed_pattern": "unified::ParseError::InvalidEncoding(Invalid address for typecode 4)",
+      "vector_id": "wire-ua-receiver-32"
+    },
+    {
+      "input_sha256": "7a5d06ea66553ba8317f5adae0f9e8f9dc131d05650d67e3403c6a5375273f59",
+      "observed_class": "parse_error",
+      "observed_pattern": "unified::ParseError::InvalidEncoding(Invalid address for typecode 4)",
+      "vector_id": "wire-ua-receiver-34"
+    },
+    {
+      "input_sha256": "7341c6d0c6fcf606313e922dde313c7651d2c9089f121c9977af811f58a12ef0",
+      "observed_class": "parse_error",
+      "observed_pattern": "unified::ParseError::InvalidEncoding(F4Jumble decoding failed)",
+      "vector_id": "wire-ua-jumble-length"
+    },
+    {
+      "input_sha256": "d8735aa9c380bb22cfe90662dd4ae43e410535fa0598846c89802905bbdc2257",
+      "observed_class": "parse_error",
+      "observed_pattern": "unified::ParseError::DuplicateTypecode(PQ_P2SH)",
+      "vector_id": "wire-ua-duplicate"
+    },
+    {
+      "input_sha256": "6ce79a4e66f8724af8a010bfc866f4dfe18b7e80df99d72089d49e488d1d0ada",
+      "observed_class": "parse_error",
+      "observed_pattern": "unified::ParseError::InvalidEncoding(Invalid padding bytes)",
+      "vector_id": "wire-ua-padding"
+    },
+    {
+      "input_sha256": "fe31d0e719f8a66dd170608424c10c58e4acc44e819084ba056a49a6868b0c52",
+      "observed_class": "verification_or_consensus_error",
+      "observed_pattern": "Ok(PqP2sh) -> local::UndefinedScheme",
+      "vector_id": "wire-ua-scheme-00"
+    },
+    {
+      "input_sha256": "0709014fe55063209b3f523c20e96247f01103501254839f11327857547c97ba",
+      "observed_class": "verification_or_consensus_error",
+      "observed_pattern": "Ok(PqP2sh) -> local::UndefinedScheme",
+      "vector_id": "wire-ua-scheme-02"
+    },
+    {
+      "input_sha256": "b5e5004cdb68f019c74a6aa098af99ea88fcd092f1ef499cce49742f9b98ded3",
+      "observed_class": "parse_error",
+      "observed_pattern": "pczt::ParseError::TrailingData",
+      "vector_id": "wire-pczt-trailing"
+    },
+    {
+      "input_sha256": "fc46e484bd1523ad633aa5c796b6f0825af3267a31692dbba8680d6bf0ce5002",
+      "observed_class": "parse_error",
+      "observed_pattern": "pczt::ParseError::NonCanonical",
+      "vector_id": "wire-pczt-varint"
+    },
+    {
+      "input_sha256": "e0855bedf4b9871d84b20b884cf5524d11175c2fcc4861a54ad944dcd3db1843",
+      "observed_class": "parse_error",
+      "observed_pattern": "pczt::ParseError::NonCanonical",
+      "vector_id": "wire-pczt-duplicate"
+    },
+    {
+      "input_sha256": "370246610078d01cbcca381670c9609c72d9271fd810b990f2e61d5ef890d6f4",
+      "observed_class": "parse_error",
+      "observed_pattern": "pczt::ParseError::NonCanonical",
+      "vector_id": "wire-pczt-unsorted"
+    },
+    {
+      "input_sha256": "9da6ca1f049d5c671d3752827441b35761c10d29e3586907336765d9ed6548cb",
+      "observed_class": "parse_error",
+      "observed_pattern": "pczt::ParseError::NonCanonical",
+      "vector_id": "wire-pczt-empty"
+    },
+    {
+      "input_sha256": "b2e870c94ee890acdc503405c78bf71f6b259d35bb255c69260bfc046bbe5970",
+      "observed_class": "verification_or_consensus_error",
+      "observed_pattern": "Ok(Pczt) -> ThresholdBodyError::KeyCount(1)",
+      "vector_id": "wire-pczt-threshold-1"
+    },
+    {
+      "input_sha256": "85aee834c7f23a86d9c6d2b2c7cd027d00a756f5d3273c175a37a9462f873373",
+      "observed_class": "verification_or_consensus_error",
+      "observed_pattern": "Ok(Pczt) -> ThresholdBodyError::KeyCount(21)",
+      "vector_id": "wire-pczt-threshold-21"
+    }
+  ],
+  "graphs": [
+    {
+      "name": "librustzcash",
+      "commit": "8b64dad157",
+      "packages": 734,
+      "edges": 2787,
+      "serial": "urn:uuid:ac9e511e-62fa-576f-84a8-605027f4ffe9",
+      "duplicates": [
+        "ripemd",
+        "sha2",
+        "sha3"
+      ]
+    },
+    {
+      "name": "zebra",
+      "commit": "42a0218c69",
+      "packages": 723,
+      "edges": 2538,
+      "serial": "urn:uuid:ee054673-d3da-5d88-9b46-f4ff7746c8ad",
+      "duplicates": [
+        "ripemd",
+        "sha2"
+      ]
+    }
+  ],
+  "same": 20,
+  "drift": 17,
+  "sha3_paths": [
+    "eip681@0.1.0 → sha3@0.10.8",
+    "zcash_client_backend@0.26.0 → arti-client@0.49.0 → tor-llcrypto@0.49.0 → sha3@0.12.0"
+  ],
+  "inventory": {
+    "files": 77,
+    "candidates": 51,
+    "unsafe_blocks": 0
+  },
+  "sha256": {
+    "manifest.json": "43f8068be036dbf5219d756b86d7c463d07f0b75f08ec7a58e842ea011b31e28",
+    "bom-1.6.schema.json": "1ebcb88a2c845ecb6ff7bee7aeabdff9422cb0347f3d6875b241bd444b7e098f",
+    "cbom_librustzcash.json": "815ddbbc58f8892a646dd32187ab33bf82b2cf9c688a7bc6cab85c8900e5d4d8",
+    "cbom_zebra.json": "bdee580acb99e321653241a06c24efdee46ac0a1aaf36669a94078e60faf6eb8",
+    "zcash_keys.json": "de2ebcfd7f3b49b690ae72e1cc1b842aed16e1ead937417031ac62952d2e83a1",
+    "zcash_transparent.json": "e8828a18eedf3e7663b4eee214c8a45543329dcb1e209aba0ba1986a8860e63e",
+    "pczt.json": "1b6e6ce2146959cbe8d9e393471e44628ac5ca392e71d0807ec8ba406dbc0bce",
+    "librustzcash_8b64dad157_Cargo.lock": "8e465cae69f4129a40294ef8d358df4fc106279f3b7483d20dd026b4b9b1330e",
+    "zebra_42a0218c69_Cargo.lock": "a07a15701a7dbdffb0f85563d82e126f3df1bee86b35880ad83a96fd6d276db1",
+    "Cargo.lock": "dfb1a0273d328a45260381ed66fc0f6048e9b28eb2795b56ea067fd4afac9a2f"
+  }
+}

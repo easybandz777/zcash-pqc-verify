@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none';style-src 'unsafe-inline';base-uri 'none';form-action 'none'">
+<title>Zcash post-quantum conformance · ZCG 690</title>
+<style>
+:root{--ink:#112f38;--muted:#435d65;--teal:#006f60;--blue:#345e90;--ochre:#945700;--gold:#f9bb47;--rule:#cbdad6;--paper:#fff;--shade:#f2f7f5}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;overflow-wrap:anywhere}
+main,.wrap{max-width:960px;margin:auto;padding:0 38px}
+header{background:#112f38;color:white;padding:34px 0 42px}
+header p{color:#d6e9e3;max-width:680px;font-size:18px}
+.kicker,.tag,footer{font:700 12px/1.5 ui-monospace,monospace;letter-spacing:.085em;text-transform:uppercase}
+.kicker,footer .wrap{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px}
+.kicker strong{color:var(--gold);border-left:5px solid currentColor;padding-left:10px}
+h1{font-size:clamp(32px,5.5vw,50px);line-height:1.06;letter-spacing:-.025em;margin:38px 0 18px;max-width:770px}
+nav{display:flex;flex-wrap:wrap;gap:12px 30px;margin-top:28px}
+nav a{color:white;font-size:14px}
+a{color:var(--teal);text-underline-offset:4px}
+a:hover{text-decoration-thickness:2px}
+section{padding:44px 0;border-bottom:1px solid var(--rule)}
+.tag{color:var(--teal)}
+h2{font-size:clamp(24px,4vw,32px);line-height:1.18;letter-spacing:-.015em;margin:10px 0 13px}
+p{margin:10px 0;max-width:78ch}
+small{display:block;font-size:14px;font-weight:400;color:var(--muted);margin-top:4px}
+.marks{display:flex;gap:5px;margin:28px 0 12px}
+.parse{--stage:var(--teal)}.threshold{--stage:var(--blue)}.policy{--stage:var(--ochre)}
+i{flex:1;height:14px;background:var(--stage)}
+summary{display:flex;align-items:center;gap:18px;list-style:none;font-weight:600;cursor:pointer;padding:15px 4px}
+summary::-webkit-details-marker{display:none}
+summary::after{content:"+";margin-left:auto;color:var(--muted);font:22px/1 ui-monospace,monospace}
+details[open]>summary::after{content:"−"}
+details{border-bottom:1px solid var(--rule)}
+details[open]>div{padding:8px 20px 12px;background:var(--shade)}
+summary:hover{background:var(--shade)}
+summary b{min-width:46px;text-align:center;font-size:28px;color:var(--stage);font-variant-numeric:tabular-nums}
+article{border-top:1px solid var(--rule);padding:16px 0}
+article:first-child{border:0}
+h3,dt{font-size:16px;font-weight:650;margin:8px 0}
+code,pre{font:14px/1.55 ui-monospace,Menlo,Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
+.observed{color:var(--stage);font-weight:bold}
+pre{background:#112f38;color:#f1f8f7;padding:16px;user-select:all}
+aside{background:var(--shade);padding:16px 20px;margin:24px 0 10px}
+ul{padding-left:20px;margin:8px 0}
+li{margin:6px 0}
+table{border-collapse:collapse;width:100%;margin:18px 0;font-variant-numeric:tabular-nums}
+td,th{text-align:left;border-bottom:1px solid var(--rule);font-size:15px;padding:12px 8px}
+th{font-size:13px;color:var(--muted)}
+dd{margin:0 0 16px}
+footer{padding:30px 0;color:var(--muted)}
+@media(prefers-color-scheme:dark){:root{--paper:#0d222a;--shade:#182e36;--ink:#edf7f5;--muted:#bad0d4;--rule:#39515a;--teal:#78dbc5;--blue:#9dbfea;--ochre:#ffcc75}}
+@media(max-width:590px){main,.wrap{padding:0 18px}header,section{padding:28px 0}h1{margin-top:24px}summary{gap:6px}nav{gap:15px}details[open]>div,aside{padding:10px}td,th{font-size:12px;padding:9px 3px}code,pre{font-size:12px}.marks{gap:3px}table{table-layout:fixed}th:first-child{width:31%}}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+<div class="kicker"><strong>ZCG 690 &nbsp; / &nbsp; Engineering review</strong><span>v0.3.0-proto &nbsp; · &nbsp; MIT</span></div>
+<h1>Zcash post-quantum conformance</h1>
+<p>Four negative cases decode successfully. The next check determines whether the input is usable. Inspect the exact outcomes at <code>librustzcash@8b64dad157</code>.</p>
+<nav aria-label="Review sections"><a href="#cases">01 &nbsp; Codec results</a><a href="#paths">02 &nbsp; Dependency paths</a><a href="#source">03 &nbsp; Source evidence</a><a href="#verify">04 &nbsp; Reproduce</a></nav>
+</div></header>
+<main>
+<section id="cases"><div class="tag">01 &nbsp; / &nbsp; Codec results</div>
+<h2>Where did each input fail?</h2>
+<p>All 14 wire cases matched the expected stage and error pattern. Open a group for the observed result, the pinned source and a single-case command.</p>
+<div class="marks" aria-hidden="true"><i class="parse"></i><i class="parse"></i><i class="parse"></i><i class="parse"></i><i class="parse"></i><i class="parse"></i><i class="parse"></i><i class="parse"></i><i class="parse"></i><i class="parse"></i><i class="threshold"></i><i class="threshold"></i><i class="policy"></i><i class="policy"></i></div>
+<details class="stage parse"><summary><b>10</b><span>Rejected during decoding<small>Five Unified Addresses and five PCZT v3 envelopes</small></span></summary><div><article><h3>wire-ua-receiver-32</h3><p>32-byte PqP2sh receiver.</p><p class="observed"><code>unified::ParseError::InvalidEncoding(Invalid address for typecode 4)</code></p><p><code>parse_error</code> &nbsp; <a href="https://github.com/zcash/librustzcash/blob/8b64dad157d4119c081f944128f9b2882e03abbf/components/zcash_address/src/kind/unified.rs">Pinned source</a></p><pre><code>cargo run --locked -p zcash-pqc-kat-upstream -- replay corpus/negative/manifest.json --only wire-ua-receiver-32</code></pre></article>
+<article><h3>wire-ua-receiver-34</h3><p>34-byte PqP2sh receiver.</p><p class="observed"><code>unified::ParseError::InvalidEncoding(Invalid address for typecode 4)</code></p><p><code>parse_error</code> &nbsp; <a href="https://github.com/zcash/librustzcash/blob/8b64dad157d4119c081f944128f9b2882e03abbf/components/zcash_address/src/kind/unified.rs">Pinned source</a></p><pre><code>cargo run --locked -p zcash-pqc-kat-upstream -- replay corpus/negative/manifest.json --only wire-ua-receiver-34</code></pre></article>
+<article><h3>wire-ua-jumble-length</h3><p>Payload one byte below the F4Jumble minimum.</p><p class="observed"><code>unified::ParseError::InvalidEncoding(F4Jumble decoding failed)</code></p><p><code>parse_error</code> &nbsp; <a href="https://github.com/zcash/librustzcash/blob/8b64dad157d4119c081f944128f9b2882e03abbf/components/zcash_address/src/kind/unified.rs">Pinned source</a></p><pre><code>cargo run --locked -p zcash-pqc-kat-upstream -- replay corpus/negative/manifest.json --only wire-ua-jumble-length</code></pre></article>
+<article><h3>wire-ua-duplicate</h3><p>Two PqP2sh receivers.</p><p class="observed"><code>unified::ParseError::DuplicateTypecode(PQ_P2SH)</code></p><p><code>parse_error</code> &nbsp; <a href="https://github.com/zcash/librustzcash/blob/8b64dad157d4119c081f944128f9b2882e03abbf/components/zcash_address/src/kind/unified.rs">Pinned source</a></p><pre><code>cargo run --locked -p zcash-pqc-kat-upstream -- replay corpus/negative/manifest.json --only wire-ua-duplicate</code></pre></article>
+<article><h3>wire-ua-padding</h3><p>Nonzero final byte in the inner HRP padding.</p><p class="observed"><code>unified::ParseError::InvalidEncoding(Invalid padding bytes)</code></p><p><code>parse_error</code> &nbsp; <a href="https://github.com/zcash/librustzcash/blob/8b64dad157d4119c081f944128f9b2882e03abbf/components/zcash_address/src/kind/unified.rs">Pinned source</a></p><pre><code>cargo run --locked -p zcash-pqc-kat-upstream -- replay corpus/negative/manifest.json --only wire-ua-padding</code></pre></article>
+<article><h3>wire-pczt-trailing</h3><p>Extra byte after the last bundle.</p><p class="observed"><code>pczt::ParseError::TrailingData</code></p><p><code>parse_error</code> &nbsp; <a href="https://github.com/zcash/librustzcash/blob/8b64dad157d4119c081f944128f9b2882e03abbf/pczt/src/v3.rs">Pinned source</a></p><pre><code>cargo run --locked -p zcash-pqc-kat-upstream -- replay corpus/negative/manifest.json --only wire-pczt-trailing</code></pre></article>
+<article><h3>wire-pczt-varint</h3><p>Overlong Postcard varint for transaction version 7.</p><p class="observed"><code>pczt::ParseError::NonCanonical</code></p><p><code>parse_error</code> &nbsp; <a href="https://github.com/zcash/librustzcash/blob/8b64dad157d4119c081f944128f9b2882e03abbf/pczt/src/v3.rs">Pinned source</a></p><pre><code>cargo run --locked -p zcash-pqc-kat-upstream -- replay corpus/negative/manifest.json --only wire-pczt-varint</code></pre></article>
+<article><h3>wire-pczt-duplicate</h3><p>Repeated Global.proprietary key.</p><p class="observed"><code>pczt::ParseError::NonCanonical</code></p><p><code>parse_error</code> &nbsp; <a href="https://github.com/zcash/librustzcash/blob/8b64dad157d4119c081f944128f9b2882e03abbf/pczt/src/v3.rs">Pinned source</a></p><pre><code>cargo run --locked -p zcash-pqc-kat-upstream -- replay corpus/negative/manifest.json --only wire-pczt-duplicate</code></pre></article>
+<article><h3>wire-pczt-unsorted</h3><p>Out-of-order Global.proprietary keys.</p><p class="observed"><code>pczt::ParseError::NonCanonical</code></p><p><code>parse_error</code> &nbsp; <a href="https://github.com/zcash/librustzcash/blob/8b64dad157d4119c081f944128f9b2882e03abbf/pczt/src/v3.rs">Pinned source</a></p><pre><code>cargo run --locked -p zcash-pqc-kat-upstream -- replay corpus/negative/manifest.json --only wire-pczt-unsorted</code></pre></article>
+<article><h3>wire-pczt-empty</h3><p>Present transparent bundle with four empty lists.</p><p class="observed"><code>pczt::ParseError::NonCanonical</code></p><p><code>parse_error</code> &nbsp; <a href="https://github.com/zcash/librustzcash/blob/8b64dad157d4119c081f944128f9b2882e03abbf/pczt/src/v3.rs">Pinned source</a></p><pre><code>cargo run --locked -p zcash-pqc-kat-upstream -- replay corpus/negative/manifest.json --only wire-pczt-empty</code></pre></article>
+</div></details>
+<details class="stage threshold"><summary><b>2</b><span>Rejected by the ZIP 48 body check<small>PCZT decoding succeeds with 1 or 21 keys</small></span></summary><div><article><h3>wire-pczt-threshold-1</h3><p>Canonical PCZT. The ZIP 48 threshold body check rejects this key count.</p><p class="observed"><code>Ok(Pczt) -&gt; ThresholdBodyError::KeyCount(1)</code></p><p><code>verification_or_consensus_error</code> &nbsp; <a href="https://github.com/zcash/librustzcash/blob/8b64dad157d4119c081f944128f9b2882e03abbf/zcash_transparent/src/bundle/pq/threshold.rs">Pinned source</a></p><pre><code>cargo run --locked -p zcash-pqc-kat-upstream -- replay corpus/negative/manifest.json --only wire-pczt-threshold-1</code></pre></article>
+<article><h3>wire-pczt-threshold-21</h3><p>Canonical PCZT. The ZIP 48 threshold body check rejects this key count.</p><p class="observed"><code>Ok(Pczt) -&gt; ThresholdBodyError::KeyCount(21)</code></p><p><code>verification_or_consensus_error</code> &nbsp; <a href="https://github.com/zcash/librustzcash/blob/8b64dad157d4119c081f944128f9b2882e03abbf/zcash_transparent/src/bundle/pq/threshold.rs">Pinned source</a></p><pre><code>cargo run --locked -p zcash-pqc-kat-upstream -- replay corpus/negative/manifest.json --only wire-pczt-threshold-21</code></pre></article>
+</div></details>
+<details class="stage policy"><summary><b>2</b><span>Rejected by the local payment rule<small>Address decoders preserve scheme bytes 0 and 2</small></span></summary><div><article><h3>wire-ua-scheme-00</h3><p>Both decoders preserve the scheme. The local NU8 payment policy requires Bonsai.</p><p class="observed"><code>Ok(PqP2sh) -&gt; local::UndefinedScheme</code></p><p><code>verification_or_consensus_error</code> &nbsp; <a href="https://github.com/zcash/librustzcash/blob/8b64dad157d4119c081f944128f9b2882e03abbf/components/zcash_address/src/kind/unified/pq.rs">Pinned source</a></p><pre><code>cargo run --locked -p zcash-pqc-kat-upstream -- replay corpus/negative/manifest.json --only wire-ua-scheme-00</code></pre></article>
+<article><h3>wire-ua-scheme-02</h3><p>Both decoders preserve the scheme. The local NU8 payment policy requires Bonsai.</p><p class="observed"><code>Ok(PqP2sh) -&gt; local::UndefinedScheme</code></p><p><code>verification_or_consensus_error</code> &nbsp; <a href="https://github.com/zcash/librustzcash/blob/8b64dad157d4119c081f944128f9b2882e03abbf/components/zcash_address/src/kind/unified/pq.rs">Pinned source</a></p><pre><code>cargo run --locked -p zcash-pqc-kat-upstream -- replay corpus/negative/manifest.json --only wire-ua-scheme-02</code></pre></article>
+</div></details>
+
+<small>Each mark represents one wire case. All 15 offline model cases passed separately. No signature or full consensus checks ran.</small>
+</section>
+<section id="paths"><div class="tag">02 &nbsp; / &nbsp; Dependency paths</div>
+<h2>Which crates pull in different versions?</h2>
+<p>Both CycloneDX 1.6 inventories passed schema validation. Of the shared classified crates, 20 have identical version sets and 17 differ. Every dependency edge was checked against its lockfile.</p>
+<table><thead><tr><th>Snapshot</th><th>Packages</th><th>Edges</th><th>Duplicates</th></tr></thead><tbody><tr><td>librustzcash @ 8b64dad157</td><td>734</td><td>2,787</td><td>ripemd, sha2, sha3</td></tr><tr><td>zebra @ 42a0218c69</td><td>723</td><td>2,538</td><td>ripemd, sha2</td></tr></tbody></table>
+<aside><strong>Two paths to SHA-3 in librustzcash</strong><ul><li><code>eip681@0.1.0 → sha3@0.10.8</code></li><li><code>zcash_client_backend@0.26.0 → arti-client@0.49.0 → tor-llcrypto@0.49.0 → sha3@0.12.0</code></li></ul></aside>
+<p>Each group shows a shortest path from each local package that introduces a version. Optional and development dependencies can appear. Runtime usage requires separate confirmation.</p>
+<details><summary>librustzcash  /  ripemd  ·  0.1.3 and 0.2.0</summary>
+<div><h3>ripemd@0.1.3</h3><ul><li><code>pczt@0.11.0 → ripemd@0.1.3</code></li><li><code>zcash_client_backend@0.26.0 → zcash_script@0.7.1 → ripemd@0.1.3</code></li><li><code>zcash_client_sqlite@0.24.0 → zcash_script@0.7.1 → ripemd@0.1.3</code></li><li><code>zcash_keys@0.18.1 → zcash_script@0.7.1 → ripemd@0.1.3</code></li><li><code>zcash_primitives@0.32.1 → zcash_script@0.7.1 → ripemd@0.1.3</code></li><li><code>zcash_transparent@0.13.1 → ripemd@0.1.3</code></li></ul><h3>ripemd@0.2.0</h3><ul><li><code>pczt@0.11.0 → zcash_script@0.7.1 → bip32@0.6.0 → ripemd@0.2.0</code></li><li><code>zcash_client_backend@0.26.0 → bip32@0.6.0 → ripemd@0.2.0</code></li><li><code>zcash_client_sqlite@0.24.0 → bip32@0.6.0 → ripemd@0.2.0</code></li><li><code>zcash_keys@0.18.1 → bip32@0.6.0 → ripemd@0.2.0</code></li><li><code>zcash_primitives@0.32.1 → zcash_script@0.7.1 → bip32@0.6.0 → ripemd@0.2.0</code></li><li><code>zcash_transparent@0.13.1 → bip32@0.6.0 → ripemd@0.2.0</code></li></ul></div>
+</details>
+<details><summary>librustzcash  /  sha2  ·  0.10.8 and 0.11.3</summary>
+<div><h3>sha2@0.10.8</h3><ul><li><code>eip681@0.1.0 → ens-normalize-rs@0.1.1 → serde_with@3.25.0 → bs58@0.5.1 → sha2@0.10.8</code></li><li><code>payment_uri@0.1.0 → bs58@0.5.1 → sha2@0.10.8</code></li><li><code>pczt@0.11.0 → sha2@0.10.8</code></li><li><code>zcash_address@0.15.1 → bs58@0.5.1 → sha2@0.10.8</code></li><li><code>zcash_client_backend@0.26.0 → bs58@0.5.1 → sha2@0.10.8</code></li><li><code>zcash_client_sqlite@0.24.0 → bs58@0.5.1 → sha2@0.10.8</code></li><li><code>zcash_keys@0.18.1 → bs58@0.5.1 → sha2@0.10.8</code></li><li><code>zcash_primitives@0.32.1 → sha2@0.10.8</code></li><li><code>zcash_transparent@0.13.1 → sha2@0.10.8</code></li></ul><h3>sha2@0.11.3</h3><ul><li><code>pczt@0.11.0 → zcash_script@0.7.1 → bip32@0.6.0 → sha2@0.11.3</code></li><li><code>zcash_client_backend@0.26.0 → bip32@0.6.0 → sha2@0.11.3</code></li><li><code>zcash_client_sqlite@0.24.0 → bip0039@0.14.2 → sha2@0.11.3</code></li><li><code>zcash_keys@0.18.1 → bip0039@0.14.2 → sha2@0.11.3</code></li><li><code>zcash_primitives@0.32.1 → zcash_script@0.7.1 → bip32@0.6.0 → sha2@0.11.3</code></li><li><code>zcash_transparent@0.13.1 → bip32@0.6.0 → sha2@0.11.3</code></li></ul></div>
+</details>
+<details><summary>librustzcash  /  sha3  ·  0.10.8 and 0.12.0</summary>
+<div><h3>sha3@0.10.8</h3><ul><li><code>eip681@0.1.0 → sha3@0.10.8</code></li></ul><h3>sha3@0.12.0</h3><ul><li><code>zcash_client_backend@0.26.0 → arti-client@0.49.0 → tor-llcrypto@0.49.0 → sha3@0.12.0</code></li></ul></div>
+</details>
+<details><summary>zebra  /  ripemd  ·  0.1.3 and 0.2.0</summary>
+<div><h3>ripemd@0.1.3</h3><ul><li><code>zebra-chain@20.0.0 → ripemd@0.1.3</code></li><li><code>zebra-consensus@24.0.0 → zcash_script@0.7.0 → ripemd@0.1.3</code></li><li><code>zebra-fuzz-targets@0.0.0 → zcash_transparent@0.13.0 → ripemd@0.1.3</code></li><li><code>zebra-rpc@25.0.0 → zcash_script@0.7.0 → ripemd@0.1.3</code></li><li><code>zebra-script@20.0.0 → ripemd@0.1.3</code></li><li><code>zebrad@8.0.1 → zcash_script@0.7.0 → ripemd@0.1.3</code></li></ul><h3>ripemd@0.2.0</h3><ul><li><code>zebra-chain@20.0.0 → zcash_script@0.7.0 → bip32@0.6.0 → ripemd@0.2.0</code></li><li><code>zebra-consensus@24.0.0 → zcash_script@0.7.0 → bip32@0.6.0 → ripemd@0.2.0</code></li><li><code>zebra-fuzz-targets@0.0.0 → zcash_transparent@0.13.0 → bip32@0.6.0 → ripemd@0.2.0</code></li><li><code>zebra-rpc@25.0.0 → zcash_keys@0.18.0 → bip32@0.6.0 → ripemd@0.2.0</code></li><li><code>zebra-script@20.0.0 → zcash_script@0.7.0 → bip32@0.6.0 → ripemd@0.2.0</code></li><li><code>zebrad@8.0.1 → zcash_script@0.7.0 → bip32@0.6.0 → ripemd@0.2.0</code></li></ul></div>
+</details>
+<details><summary>zebra  /  sha2  ·  0.10.9 and 0.11.0</summary>
+<div><h3>sha2@0.10.9</h3><ul><li><code>zebra-chain@20.0.0 → sha2@0.10.9</code></li><li><code>zebra-consensus@24.0.0 → sha2@0.10.9</code></li><li><code>zebra-fuzz-targets@0.0.0 → zcash_primitives@0.32.0 → sha2@0.10.9</code></li><li><code>zebra-network@21.0.1 → sha2@0.10.9</code></li><li><code>zebra-rpc@25.0.0 → sha2@0.10.9</code></li><li><code>zebra-script@20.0.0 → sha2@0.10.9</code></li><li><code>zebra-state@22.0.0 → insta@1.47.2 → pest_derive@2.8.6 → pest_generator@2.8.6 → pest_meta@2.8.6 → sha2@0.10.9</code></li><li><code>zebra-test@6.2.0 → insta@1.47.2 → pest_derive@2.8.6 → pest_generator@2.8.6 → pest_meta@2.8.6 → sha2@0.10.9</code></li><li><code>zebrad@8.0.1 → sha2@0.10.9</code></li></ul><h3>sha2@0.11.0</h3><ul><li><code>tower-batch-control@2.1.0 → ed25519-zebra@5.0.1 → sha2@0.11.0</code></li><li><code>zebra-chain@20.0.0 → ed25519-zebra@5.0.1 → sha2@0.11.0</code></li><li><code>zebra-consensus@24.0.0 → zcash_script@0.7.0 → bip32@0.6.0 → sha2@0.11.0</code></li><li><code>zebra-fuzz-targets@0.0.0 → zcash_transparent@0.13.0 → bip32@0.6.0 → sha2@0.11.0</code></li><li><code>zebra-rpc@25.0.0 → zcash_keys@0.18.0 → bip32@0.6.0 → sha2@0.11.0</code></li><li><code>zebra-script@20.0.0 → zcash_script@0.7.0 → bip32@0.6.0 → sha2@0.11.0</code></li><li><code>zebrad@8.0.1 → zcash_script@0.7.0 → bip32@0.6.0 → sha2@0.11.0</code></li></ul></div>
+</details>
+<details><summary>All 17 version differences</summary>
+<div><table><thead><tr><th>Crate</th><th>librustzcash</th><th>Zebra</th></tr></thead><tbody><tr><td>blake2b_simd</td><td>1.0.2</td><td>1.0.4</td></tr><tr><td>blake2s_simd</td><td>1.0.2</td><td>1.0.4</td></tr><tr><td>bls12_381</td><td>0.9.0</td><td>0.9.2</td></tr><tr><td>groth16</td><td>0.2.0</td><td>0.2.2</td></tr><tr><td>halo2_poseidon</td><td>0.2.0</td><td>0.2.1</td></tr><tr><td>halo2_proofs</td><td>0.4.0</td><td>0.4.2</td></tr><tr><td>pasta_curves</td><td>0.6.0</td><td>0.6.4</td></tr><tr><td>sapling-crypto</td><td>0.10.1</td><td>0.10.0</td></tr><tr><td>sha2</td><td>0.10.8, 0.11.3</td><td>0.10.9, 0.11.0</td></tr><tr><td>zcash_address</td><td>0.15.1</td><td>0.15.0</td></tr><tr><td>zcash_keys</td><td>0.18.1</td><td>0.18.0</td></tr><tr><td>zcash_primitives</td><td>0.32.1</td><td>0.32.0</td></tr><tr><td>zcash_protocol</td><td>0.12.1</td><td>0.12.0</td></tr><tr><td>zcash_script</td><td>0.7.1</td><td>0.7.0</td></tr><tr><td>zcash_transparent</td><td>0.13.1</td><td>0.13.0</td></tr><tr><td>zeroize</td><td>1.9.1</td><td>1.8.2</td></tr><tr><td>zeroize_derive</td><td>1.5.0</td><td>1.4.3</td></tr></tbody></table></div>
+</details>
+
+</section>
+<section id="source"><div class="tag">03 &nbsp; / &nbsp; Source evidence</div>
+<h2>Which declarations merit a closer look?</h2>
+<p>The syntax scan matched 51 declarations in 77 files and counted 0 explicit unsafe blocks. Names and documentation also select public data, error types and tests.</p>
+<aside><strong>Example &nbsp; / &nbsp; pczt::common::SecretKeyBytes</strong><p>The type implements <code>ZeroizeOnDrop</code>. Its <code>Drop</code> implementation calls <code>zeroize</code> on its field. Its <code>Debug</code> formatter writes a fixed string.</p></aside>
+<details><summary>zcash_keys  /  17 files  ·  37 matches</summary>
+<div><article><a href="https://github.com/zcash/librustzcash/blob/8b64dad157d4119c081f944128f9b2882e03abbf/zcash_keys/src/encoding.rs#L158"><code>encoding::UnifiedEncodingError</code></a><small>Matched by documentation · encoding.rs:158</small><p>No direct marker recorded</p></article>
+<article><a href="https://github.com/zcash/librustzcash/blob/8b64dad157d4119c081f944128f9b2882e03abbf/zcash_keys/src/encoding.rs#L186"><code>encoding::UnifiedDecodingError</code></a><small>Matched by documentation · encoding.rs:186</small><p>No direct marker recorded</p></article>
+<article><a href="https://github.com/zcash/librustzcash/blob/8b64dad157d4119c081f944128f9b2882e03abbf/zcash_keys/src/keys/transparent/gap_limits.rs#L290"><code>keys::transparent::gap_limits::TransparentKey</code></a><small>Matched by documentation · keys/transparent/gap_limits.rs:290</small><p>No direct marker recorded</p></article>
+<article><a href="https://github.com/zcash/librustzcash/blob/8b64dad157d4119c081f944128f9b2882e03abbf/zcash_keys/src/keys/transparent/pq/zip48.rs#L47"><code>keys::transparent::pq::zip48::CosignerId</code></a><small>Matched by documentation · keys/transparent/pq/zip48.rs:47</small><p>No direct marker recorded</p></article>
+<article><a href="https://github.com/zcash/librustzcash/blob/8b64dad157d4119c081f944128f9b2882e03abbf/zcash_keys/src/keys/transparent/pq.rs#L111"><code>keys::transparent::pq::PqKeyTree</code></a><small>Matched by documentation · keys/transparent/pq.rs:111</small><p>No direct marker recorded</p></article>
+<article><a href="https://github.com/zcash/librustzcash/blob/8b64dad157d4119c081f944128f9b2882e03abbf/zcash_keys/src/keys/transparent/pq.rs#L617"><code>keys::transparent::pq::PqSignError</code></a><small>Matched by documentation · keys/transparent/pq.rs:617</small><p>No direct marker recorded</p></article>
+<article><a href="https://github.com/zcash/librustzcash/blob/8b64dad157d4119c081f944128f9b2882e03abbf/zcash_keys/src/keys/transparent/pq.rs#L655"><code>keys::transparent::pq::SeedPqSigner</code></a><small>Matched by name · keys/transparent/pq.rs:655</small><p>custom debug</p></article>
+<article><a href="https://github.com/zcash/librustzcash/blob/8b64dad157d4119c081f944128f9b2882e03abbf/zcash_keys/src/keys/transparent/zip48.rs#L39"><code>keys::transparent::zip48::AccountPrivKey</code></a><small>Matched by name · keys/transparent/zip48.rs:39</small><p>custom debug</p></article>
+<article><a href="https://github.com/zcash/librustzcash/blob/8b64dad157d4119c081f944128f9b2882e03abbf/zcash_keys/src/keys/transparent/zip48.rs#L288"><code>keys::transparent::zip48::FullViewingKey</code></a><small>Matched by name · keys/transparent/zip48.rs:288</small><p>No direct marker recorded</p></article>
+<article><a href="https://github.com/zcash/librustzcash/blob/8b64dad157d4119c081f944128f9b2882e03abbf/zcash_keys/src/keys/transparent/zip48.rs#L626"><code>keys::transparent::zip48::P2shKey</code></a><small>Matched by documentation · keys/transparent/zip48.rs:626</small><p>No direct marker recorded</p></article>
+<article><a href="https://github.com/zcash/librustzcash/blob/8b64dad157d4119c081f944128f9b2882e03abbf/zcash_keys/src/keys/transparent/zip48.rs#L845"><code>keys::transparent::zip48::P2shFullViewingKey</code></a><small>Matched by name · keys/transparent/zip48.rs:845</small><p>No direct marker recorded</p></article>
+<article><a href="https://github.com/zcash/librustzcash/blob/8b64dad157d4119c081f944128f9b2882e03abbf/zcash_keys/src/keys/transparent/zip48.rs#L965"><code>keys::transparent::zip48::P2shIncomingViewingKey</code></a><small>Matched by name · keys/transparent/zip48.rs:965</small><p>No direct marker recorded</p></article>
+<article><a href="https://github.com/zcash/librustzcash/blob/8b64dad157d4119c081f944128f9b2882e03abbf/zcash_keys/src/keys/transparent/zip48.rs#L1078"><code>keys::transparent::zip48::P2shViewingKeyError</code></a><small>Matched by name · keys/transparent/zip48.rs:1078</small><p>No direct marker recorded</p></article>
+<article><a href="https://github.com/zcash/librustzcash/blob/8b64dad157d4119c081f944128f9b2882e03abbf/zcash_keys/src/keys/transparent/zip48.rs#L1098"><code>keys::transparent::zip48::FullViewingKeyError</code></a><small>Matched by name · keys/transparent/zip48.rs:1098</small><p>No direct marker recorded</p></article>
+<article><a href="https://github.com/zcash/librustzcash/blob/8b64dad157d4119c081f944128f9b2882e03abbf/zcash_keys/src/keys/transparent/zip48.rs#L1114"><code>keys::transparent::zip48::CosignerDerivationError</code></a><small>Matched by documentation · keys/transparent/zip48.rs:1114</small><p>No direct marker recorded</p></article>
+<article><a href="https://github.com/zcash/librustzcash/blob/8b64dad157d4119c081f944128f9b2882e03abbf/zcash_keys/src/keys/transparent/zip48.rs#L1142"><code>keys::transparent::zip48::MultipathDescriptorError</code></a><small>Matched by documentation · keys/transparent/zip48.rs:1142</small><p>No direct marker recorded</p></article>
+<article><a href="https://github.com/zcash/librustzcash/blob/8b64dad157d4119c081f944128f9b2882e03abbf/zcash_keys/src/keys/transparent.rs#L48"><code>keys::transparent::DerDecodeError</code></a><small>Matched by documentation · keys/transparent.rs:48</small><p>No direct marker recorded</p></article>
+<article><a href="https://github.com/zcash/librustzcash/blob/8b64dad157d4119c081f944128f9b2882e03abbf/zcash_keys/src/keys/transparent.rs#L60"><code>keys::transparent::ParseError</code></a><small>Matched by documentation · keys/transparent.rs:60</small><p>No direct marker recorded</p></article>
+<article><a href="https://github.com/zcash/librustzcash/blob/8b64dad157d4119c081f944128f9b2882e03abbf/zcash_keys/src/keys/transparent.rs#L104"><code>keys::transparent::Key</code></a><small>Matched by documentation · keys/transparent.rs:104</small><p>zeroize, zeroize on drop, custom debug</p></article>
+<article><a href="https://github.com/zcash/librustzcash/blob/8b64dad157d4119c081f944128f9b2882e03abbf/zcash_keys/src/keys/transparent.rs#L685"><code>keys::transparent::AccountPrivKey</code></a><small>Matched by name · keys/transparent.rs:685</small><p>custom debug, literal only debug</p></article>
+<article><a href="https://github.com/zcash/librustzcash/blob/8b64dad157d4119c081f944128f9b2882e03abbf/zcash_keys/src/keys/transparent.rs#L793"><code>keys::transparent::AccountPubKey</code></a><small>Matched by documentation · keys/transparent.rs:793</small><p>custom debug, literal only debug</p></article>
+<article><a href="https://github.com/zcash/librustzcash/blob/8b64dad157d4119c081f944128f9b2882e03abbf/zcash_keys/src/keys/transparent.rs#L1046"><code>keys::transparent::ExternalIvk</code></a><small>Matched by documentation · keys/transparent.rs:1046</small><p>custom debug, literal only debug</p></article>
+<article><a href="https://github.com/zcash/librustzcash/blob/8b64dad157d4119c081f944128f9b2882e03abbf/zcash_keys/src/keys/transparent.rs#L1080"><code>keys::transparent::InternalIvk</code></a><small>Matched by documentation · keys/transparent.rs:1080</small><p>custom debug, literal only debug</p></article>
+<article><a href="https://github.com/zcash/librustzcash/blob/8b64dad157d4119c081f944128f9b2882e03abbf/zcash_keys/src/keys/transparent.rs#L1111"><code>keys::transparent::EphemeralIvk</code></a><small>Matched by documentation · keys/transparent.rs:1111</small><p>custom debug, literal only debug</p></article>
+<article><a href="https://github.com/zcash/librustzcash/blob/8b64dad157d4119c081f944128f9b2882e03abbf/zcash_keys/src/keys/transparent.rs#L1134"><code>keys::transparent::InternalOvk</code></a><small>Matched by documentation · keys/transparent.rs:1134</small><p>custom debug, literal only debug</p></article>
+<article><a href="https://github.com/zcash/librustzcash/blob/8b64dad157d4119c081f944128f9b2882e03abbf/zcash_keys/src/keys/transparent.rs#L1150"><code>keys::transparent::ExternalOvk</code></a><small>Matched by documentation · keys/transparent.rs:1150</small><p>custom debug, literal only debug</p></article>
+<article><a href="https://github.com/zcash/librustzcash/blob/8b64dad157d4119c081f944128f9b2882e03abbf/zcash_keys/src/keys/transparent.rs#L1175"><code>keys::transparent::ShieldingOvks</code></a><small>Matched by documentation · keys/transparent.rs:1175</small><p>No direct marker recorded</p></article>
+<article><a href="https://github.com/zcash/librustzcash/blob/8b64dad157d4119c081f944128f9b2882e03abbf/zcash_keys/src/keys.rs#L164"><code>keys::BirthdayHeightError</code></a><small>Matched by documentation · keys.rs:164</small><p>No direct marker recorded</p></article>
+<article><a href="https://github.com/zcash/librustzcash/blob/8b64dad157d4119c081f944128f9b2882e03abbf/zcash_keys/src/keys.rs#L197"><code>keys::Era</code></a><small>Matched by documentation · keys.rs:197</small><p>No direct marker recorded</p></article>
+<article><a href="https://github.com/zcash/librustzcash/blob/8b64dad157d4119c081f944128f9b2882e03abbf/zcash_keys/src/keys.rs#L290"><code>keys::UnifiedSpendingKey</code></a><small>Matched by name · keys.rs:290</small><p>custom debug</p></article>
+<article><a href="https://github.com/zcash/librustzcash/blob/8b64dad157d4119c081f944128f9b2882e03abbf/zcash_keys/src/keys.rs#L855"><code>keys::UnifiedAddressRequest</code></a><small>Matched by documentation · keys.rs:855</small><p>No direct marker recorded</p></article>
+<article><a href="https://github.com/zcash/librustzcash/blob/8b64dad157d4119c081f944128f9b2882e03abbf/zcash_keys/src/keys.rs#L903"><code>keys::ReceiverRequirements</code></a><small>Matched by documentation · keys.rs:903</small><p>No direct marker recorded</p></article>
+<article><a href="https://github.com/zcash/librustzcash/blob/8b64dad157d4119c081f944128f9b2882e03abbf/zcash_keys/src/keys.rs#L1117"><code>keys::OutgoingViewingKey</code></a><small>Matched by name · keys.rs:1117</small><p>custom debug, literal only debug</p></article>
+<article><a href="https://github.com/zcash/librustzcash/blob/8b64dad157d4119c081f944128f9b2882e03abbf/zcash_keys/src/keys.rs#L1167"><code>keys::UnifiedFullViewingKey</code></a><small>Matched by name · keys.rs:1167</small><p>custom debug</p></article>
+<article><a href="https://github.com/zcash/librustzcash/blob/8b64dad157d4119c081f944128f9b2882e03abbf/zcash_keys/src/keys.rs#L1187"><code>keys::TransparentFvk</code></a><small>Matched by documentation · keys.rs:1187</small><p>No direct marker recorded</p></article>
+<article><a href="https://github.com/zcash/librustzcash/blob/8b64dad157d4119c081f944128f9b2882e03abbf/zcash_keys/src/keys.rs#L1198"><code>keys::TransparentIvk</code></a><small>Matched by documentation · keys.rs:1198</small><p>No direct marker recorded</p></article>
+<article><a href="https://github.com/zcash/librustzcash/blob/8b64dad157d4119c081f944128f9b2882e03abbf/zcash_keys/src/keys.rs#L1920"><code>keys::UnifiedIncomingViewingKey</code></a><small>Matched by name · keys.rs:1920</small><p>custom debug</p></article>
+</div>
+</details>
+<details><summary>zcash_transparent  /  20 files  ·  9 matches</summary>
+<div><article><a href="https://github.com/zcash/librustzcash/blob/8b64dad157d4119c081f944128f9b2882e03abbf/zcash_transparent/src/builder.rs#L338"><code>builder::TransparentSigningSet</code></a><small>Matched by documentation · builder.rs:338</small><p>No direct marker recorded</p></article>
+<article><a href="https://github.com/zcash/librustzcash/blob/8b64dad157d4119c081f944128f9b2882e03abbf/zcash_transparent/src/builder.rs#L1948"><code>builder::pq_tests::signing::KeySigner</code></a><small>Matched by documentation · builder.rs:1948</small><p>No direct marker recorded</p></article>
+<article><a href="https://github.com/zcash/librustzcash/blob/8b64dad157d4119c081f944128f9b2882e03abbf/zcash_transparent/src/bundle/pq/bonsai.rs#L62"><code>bundle::pq::bonsai::LengthError</code></a><small>Matched by documentation · bundle/pq/bonsai.rs:62</small><p>No direct marker recorded</p></article>
+<article><a href="https://github.com/zcash/librustzcash/blob/8b64dad157d4119c081f944128f9b2882e03abbf/zcash_transparent/src/bundle/pq/bonsai.rs#L105"><code>bundle::pq::bonsai::PublicKey</code></a><small>Matched by documentation · bundle/pq/bonsai.rs:105</small><p>custom debug</p></article>
+<article><a href="https://github.com/zcash/librustzcash/blob/8b64dad157d4119c081f944128f9b2882e03abbf/zcash_transparent/src/bundle/pq/bonsai.rs#L228"><code>bundle::pq::bonsai::KeyMode</code></a><small>Matched by documentation · bundle/pq/bonsai.rs:228</small><p>No direct marker recorded</p></article>
+<article><a href="https://github.com/zcash/librustzcash/blob/8b64dad157d4119c081f944128f9b2882e03abbf/zcash_transparent/src/bundle/pq/bonsai.rs#L285"><code>bundle::pq::bonsai::SigningSecret</code></a><small>Matched by name · bundle/pq/bonsai.rs:285</small><p>zeroizing field</p></article>
+<article><a href="https://github.com/zcash/librustzcash/blob/8b64dad157d4119c081f944128f9b2882e03abbf/zcash_transparent/src/bundle/pq/bonsai.rs#L309"><code>bundle::pq::bonsai::SigningKey</code></a><small>Matched by name · bundle/pq/bonsai.rs:309</small><p>custom debug</p></article>
+<article><a href="https://github.com/zcash/librustzcash/blob/8b64dad157d4119c081f944128f9b2882e03abbf/zcash_transparent/src/bundle/pq.rs#L172"><code>bundle::pq::SpendBody</code></a><small>Matched by documentation · bundle/pq.rs:172</small><p>No direct marker recorded</p></article>
+<article><a href="https://github.com/zcash/librustzcash/blob/8b64dad157d4119c081f944128f9b2882e03abbf/zcash_transparent/src/pczt.rs#L249"><code>pczt::PqKeyOrigin</code></a><small>Matched by documentation · pczt.rs:249</small><p>No direct marker recorded</p></article>
+</div>
+</details>
+<details><summary>pczt  /  40 files  ·  5 matches</summary>
+<div><article><a href="https://github.com/zcash/librustzcash/blob/8b64dad157d4119c081f944128f9b2882e03abbf/pczt/src/common.rs#L584"><code>common::SecretKeyBytes</code></a><small>Matched by name · common.rs:584</small><p>zeroize on drop, drop calls zeroize, custom debug, literal only debug</p></article>
+<article><a href="https://github.com/zcash/librustzcash/blob/8b64dad157d4119c081f944128f9b2882e03abbf/pczt/src/lib.rs#L225"><code>funding::Funding</code></a><small>Matched by documentation · lib.rs:225</small><p>No direct marker recorded</p></article>
+<article><a href="https://github.com/zcash/librustzcash/blob/8b64dad157d4119c081f944128f9b2882e03abbf/pczt/src/pq_key_request.rs#L93"><code>pq_key_request::RequestedPqKey</code></a><small>Matched by documentation · pq_key_request.rs:93</small><p>No direct marker recorded</p></article>
+<article><a href="https://github.com/zcash/librustzcash/blob/8b64dad157d4119c081f944128f9b2882e03abbf/pczt/src/roles/signer/mod.rs#L1342"><code>roles::signer::PqSigningError</code></a><small>Matched by documentation · roles/signer/mod.rs:1342</small><p>No direct marker recorded</p></article>
+<article><a href="https://github.com/zcash/librustzcash/blob/8b64dad157d4119c081f944128f9b2882e03abbf/pczt/src/transparent.rs#L252"><code>transparent::PqKeyOrigin</code></a><small>Matched by documentation · transparent.rs:252</small><p>No direct marker recorded</p></article>
+</div>
+</details>
+
+<small>Results precede macro expansion and feature selection. A missing marker is a review question. Syntax alone cannot establish erasure, constant-time behavior or leakage.</small>
+</section>
+<section id="verify"><div class="tag">04 &nbsp; / &nbsp; Reproduce</div>
+<h2>Verify this snapshot independently</h2>
+<p>From the project root with stable Rust and Python 3.11 or later, run the checks below. The first run fetches pinned inputs. This page works offline. Source links open GitHub.</p>
+<pre>cargo test --locked --workspace
+python3 -m venv target/reports-venv
+target/reports-venv/bin/python -m pip install -r scripts/requirements.txt
+target/reports-venv/bin/python scripts/reports.py</pre>
+<details><summary>Input and output SHA-256 digests</summary><div><dl><dt>manifest.json</dt><dd><code>43f8068be036dbf5219d756b86d7c463d07f0b75f08ec7a58e842ea011b31e28</code></dd><dt>bom-1.6.schema.json</dt><dd><code>1ebcb88a2c845ecb6ff7bee7aeabdff9422cb0347f3d6875b241bd444b7e098f</code></dd><dt>cbom_librustzcash.json</dt><dd><code>815ddbbc58f8892a646dd32187ab33bf82b2cf9c688a7bc6cab85c8900e5d4d8</code></dd><dt>cbom_zebra.json</dt><dd><code>bdee580acb99e321653241a06c24efdee46ac0a1aaf36669a94078e60faf6eb8</code></dd><dt>zcash_keys.json</dt><dd><code>de2ebcfd7f3b49b690ae72e1cc1b842aed16e1ead937417031ac62952d2e83a1</code></dd><dt>zcash_transparent.json</dt><dd><code>e8828a18eedf3e7663b4eee214c8a45543329dcb1e209aba0ba1986a8860e63e</code></dd><dt>pczt.json</dt><dd><code>1b6e6ce2146959cbe8d9e393471e44628ac5ca392e71d0807ec8ba406dbc0bce</code></dd><dt>librustzcash_8b64dad157_Cargo.lock</dt><dd><code>8e465cae69f4129a40294ef8d358df4fc106279f3b7483d20dd026b4b9b1330e</code></dd><dt>zebra_42a0218c69_Cargo.lock</dt><dd><code>a07a15701a7dbdffb0f85563d82e126f3df1bee86b35880ad83a96fd6d276db1</code></dd><dt>Cargo.lock</dt><dd><code>dfb1a0273d328a45260381ed66fc0f6048e9b28eb2795b56ea067fd4afac9a2f</code></dd></dl></div></details>
+<p>The external suite requires no upstream changes. Four round-trip templates await confirmation on librustzcash issue 3339. Zebra fuzz targets and OSS-Fuzz integration are outside scope.</p>
+</section>
+</main>
+<footer><div class="wrap"><span>Quant Lab USA Inc</span><a href="https://github.com/easybandz777/zcash-pqc-verify">zcash-pqc-verify</a></div></footer>
+</body></html>

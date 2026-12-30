@@ -1,10 +1,13 @@
 //! CycloneDX 1.6 Cryptographic Bill of Materials (CBOM) generator & cross-repo diff engine
 //! for Zcash Rust workspaces (`librustzcash` and `Zebra`).
 //!
+//! # Scope
 //! Supports both root `Cargo.toml` scanning and full transitive `Cargo.lock` scanning,
 //! detecting duplicate cryptographic crate versions in a lockfile and version drift across
 //! Zcash implementations, while pinning top-level provenance metadata to the versioned
 //! negative-corpus manifest SHA-256.
+
+#![deny(rustdoc::broken_intra_doc_links)]
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -12,6 +15,13 @@ use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
+use time::{format_description::well_known::Rfc3339, OffsetDateTime};
+use uuid::Uuid;
+
+mod graph;
+pub mod hygiene;
+
+const ROOT: &str = "workspace";
 
 /// Quantum risk and security hygiene classification for a Zcash cryptographic dependency.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -227,21 +237,21 @@ const ZCASH_CRYPTO_RULES: &[CrateRule] = &[
         primitive_family: "Partially Constructed Zcash Transactions v3 (ZIP 374 / ZIP 48)",
         quantum_risk: QuantumRisk::HybridOrPqTransition,
         zcash_role: "Hardware-wallet / multi-party V7 PQ transparent & shielded signing",
-        migration_note: "High-value untrusted parser boundary: non-canonical varints, map ordering, 2..=20 PQ threshold.",
+        migration_note: "Track Postcard canonicality separately from ZIP 48 threshold checks.",
     },
     CrateRule {
         crate_name: "blake2",
         primitive_family: "BLAKE2 hash family (RustCrypto)",
         quantum_risk: QuantumRisk::GroverHalved,
         zcash_role: "General cryptographic hashing",
-        migration_note: "Retains >=128-bit PQ margin at >=256-bit digest widths.",
+        migration_note: "Check digest width and intended use at each call site.",
     },
     CrateRule {
         crate_name: "blake2b_simd",
         primitive_family: "BLAKE2b-512 / 256 SIMD hash",
         quantum_risk: QuantumRisk::GroverHalved,
         zcash_role: "Sighash, key derivation, and Bonsai hash-based foundations",
-        migration_note: "Retains >=128-bit post-quantum collision/preimage margin at >=256-bit output sizes.",
+        migration_note: "Confirm which digest size each caller uses and distinguish collision from preimage requirements.",
     },
     CrateRule {
         crate_name: "blake2s_simd",
@@ -353,24 +363,151 @@ pub struct CdxProperty {
     pub value: String,
 }
 
+/// A package in the dependency graph, annotated when its role is known.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CdxComponent {
+    #[serde(rename = "bom-ref")]
+    bom_ref: String,
     #[serde(rename = "type")]
-    pub component_type: String,
-    pub name: String,
-    pub version: String,
-    pub purl: String,
-    pub properties: Vec<CdxProperty>,
+    component_type: String,
+    name: String,
+    version: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    purl: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    properties: Vec<CdxProperty>,
+    #[serde(rename = "cryptoProperties", skip_serializing_if = "Option::is_none")]
+    crypto_properties: Option<CryptoProperties>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct CryptoProperties {
+    asset_type: String,
+    algorithm_properties: Algorithm,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Algorithm {
+    primitive: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    parameter_set_identifier: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    classical_security_level: Option<u16>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    nist_quantum_security_level: Option<u8>,
+}
+
+impl CrateRule {
+    // Profiles describe a named representative parameter set, never a claim
+    // that the workspace selected it or that NIST evaluated this package.
+    fn profile(&self) -> Option<CryptoProperties> {
+        let (primitive, parameter, classical, category) = match self.crate_name {
+            "sha2" => ("hash", Some("SHA-256"), Some(128), Some(2)),
+            "sha3" => ("hash", Some("SHA3-256"), Some(128), Some(2)),
+            "aes" => ("block-cipher", Some("AES-128"), Some(128), Some(1)),
+            "blake2" | "blake2b_simd" | "blake2s_simd" | "blake3" | "ripemd" | "halo2_poseidon" => {
+                ("hash", None, None, None)
+            }
+            "chacha20" => ("stream-cipher", None, None, None),
+            "chacha20poly1305" => ("ae", None, None, None),
+            "secp256k1" | "secp256k1-sys" => {
+                ("signature", Some("ECDSA-secp256k1"), Some(128), Some(0))
+            }
+            "ed25519" | "ed25519-dalek" | "ed25519-zebra" => {
+                ("signature", Some("Ed25519"), Some(128), Some(0))
+            }
+            "redjubjub" | "reddsa" => ("signature", None, None, Some(0)),
+            "bip32" => ("kdf", None, None, Some(0)),
+            _ if self.quantum_risk == QuantumRisk::ShorBroken => ("other", None, None, Some(0)),
+            "equihash" | "f4jumble" => ("other", None, None, None),
+            _ => return None,
+        };
+        Some(CryptoProperties {
+            asset_type: "algorithm".into(),
+            algorithm_properties: Algorithm {
+                primitive: primitive.into(),
+                parameter_set_identifier: parameter.map(String::from),
+                classical_security_level: classical,
+                nist_quantum_security_level: category,
+            },
+        })
+    }
+}
+
+impl CdxProperty {
+    fn new(name: &str, value: &str) -> Self {
+        Self {
+            name: format!("zcash:{name}"),
+            value: value.into(),
+        }
+    }
+}
+
+impl CdxComponent {
+    fn new(name: &str, version: &str) -> Self {
+        let purl = format!("pkg:cargo/{name}@{version}");
+        let rule = ZCASH_CRYPTO_RULES.iter().find(|r| r.crate_name == name);
+        let crypto_properties = rule.and_then(CrateRule::profile);
+        let kind = if crypto_properties.is_some() {
+            "cryptographic-asset"
+        } else {
+            "library"
+        };
+        let mut properties = Vec::new();
+        if let Some(r) = rule {
+            let risk = match r.quantum_risk {
+                QuantumRisk::ShorBroken => "shor_broken",
+                QuantumRisk::HybridOrPqTransition => "hybrid_or_pq_transition",
+                QuantumRisk::GroverHalved => "grover_halved",
+                QuantumRisk::HygienePrimitive => "hygiene_primitive",
+            };
+            properties = vec![
+                CdxProperty::new("primitive_family", r.primitive_family),
+                CdxProperty::new("quantum_risk", risk),
+                CdxProperty::new("role", r.zcash_role),
+                CdxProperty::new("migration_note", r.migration_note),
+            ];
+        }
+        Self {
+            bom_ref: purl.clone(),
+            component_type: kind.into(),
+            name: name.into(),
+            version: version.into(),
+            purl: Some(purl),
+            properties,
+            crypto_properties,
+        }
+    }
+
+    fn classified(&self) -> bool {
+        self.properties
+            .iter()
+            .any(|p| p.name == "zcash:quantum_risk")
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct Dependency {
+    #[serde(rename = "ref")]
+    reference: String,
+    #[serde(rename = "dependsOn")]
+    depends_on: BTreeSet<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CdxMetadata {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    timestamp: Option<String>,
     pub component: CdxRootComponent,
     pub properties: Vec<CdxProperty>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CdxRootComponent {
+    #[serde(rename = "bom-ref")]
+    bom_ref: String,
     #[serde(rename = "type")]
     pub component_type: String,
     pub name: String,
@@ -384,7 +521,7 @@ pub struct DuplicateCryptoCrate {
     pub versions: Vec<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
 pub struct HygieneSummary {
     pub total_crypto_components: usize,
     pub unique_crypto_crates: usize,
@@ -399,6 +536,10 @@ pub struct HygieneSummary {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CycloneDxCbom {
+    #[serde(rename = "$schema")]
+    schema: String,
+    #[serde(rename = "serialNumber")]
+    serial_number: String,
     #[serde(rename = "bomFormat")]
     pub bom_format: String,
     #[serde(rename = "specVersion")]
@@ -406,7 +547,7 @@ pub struct CycloneDxCbom {
     pub version: u32,
     pub metadata: CdxMetadata,
     pub components: Vec<CdxComponent>,
-    pub hygiene_summary: HygieneSummary,
+    dependencies: Vec<Dependency>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -428,6 +569,8 @@ pub struct CbomDiffReport {
     pub only_in_right: Vec<CrateDriftEntry>,
     pub left_duplicates: Vec<DuplicateCryptoCrate>,
     pub right_duplicates: Vec<DuplicateCryptoCrate>,
+    left_paths: Vec<String>,
+    right_paths: Vec<String>,
 }
 
 pub fn sha256_file(path: &Path) -> Result<String, String> {
@@ -484,190 +627,120 @@ pub fn parse_cargo_dependencies(
     Ok(deps)
 }
 
-/// Parse all resolved `[[package]]` entries from a `Cargo.lock` (v3/v4) string.
-pub fn parse_cargo_lock(lock_src: &str) -> Result<BTreeMap<String, BTreeSet<String>>, String> {
-    let parsed: toml::Value =
-        toml::from_str(lock_src).map_err(|e| format!("Invalid Cargo.lock syntax: {e}"))?;
-    let mut deps: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
-    let pkgs = parsed
-        .get("package")
-        .and_then(|v| v.as_array())
-        .ok_or_else(|| "Cargo.lock missing [[package]] array".to_string())?;
-    for pkg in pkgs {
-        if let (Some(name), Some(ver)) = (
-            pkg.get("name").and_then(|v| v.as_str()),
-            pkg.get("version").and_then(|v| v.as_str()),
-        ) {
-            deps.entry(name.to_string())
+impl CycloneDxCbom {
+    /// Recompute inventory statistics after deserializing a standard BOM.
+    pub fn hygiene_summary(&self) -> HygieneSummary {
+        let mut versions: BTreeMap<&str, BTreeSet<String>> = BTreeMap::new();
+        let mut summary = HygieneSummary::default();
+        for c in &self.components {
+            let Some(rule) = ZCASH_CRYPTO_RULES.iter().find(|r| r.crate_name == c.name) else {
+                continue;
+            };
+            versions
+                .entry(&c.name)
                 .or_default()
-                .insert(ver.to_string());
+                .insert(c.version.clone());
+            summary.total_crypto_components += 1;
+            match rule.quantum_risk {
+                QuantumRisk::ShorBroken => summary.shor_broken_count += 1,
+                QuantumRisk::HybridOrPqTransition => summary.hybrid_or_pq_transition_count += 1,
+                QuantumRisk::GroverHalved => summary.grover_halved_count += 1,
+                QuantumRisk::HygienePrimitive => summary.hygiene_primitive_count += 1,
+            }
         }
+        summary.has_zeroize = versions.contains_key("zeroize");
+        summary.has_subtle = versions.contains_key("subtle");
+        summary.unique_crypto_crates = versions.len();
+        for (name, set) in versions {
+            if set.len() > 1 {
+                summary.duplicate_crypto_crates.push(DuplicateCryptoCrate {
+                    name: name.into(),
+                    versions: set.into_iter().collect(),
+                });
+            }
+        }
+        summary
     }
-    Ok(deps)
+
+    /// Include an explicitly supplied RFC 3339 instant, rejecting invalid timestamps.
+    pub fn set_timestamp(&mut self, timestamp: &str) -> Result<(), String> {
+        let value = OffsetDateTime::parse(timestamp, &Rfc3339).map_err(|e| e.to_string())?;
+        self.metadata.timestamp = Some(value.format(&Rfc3339).map_err(|e| e.to_string())?);
+        Ok(())
+    }
 }
 
-/// Build a deterministic CycloneDX 1.6 CBOM from parsed dependency versions and provenance metadata.
-pub fn build_cbom(
-    deps: &BTreeMap<String, BTreeSet<String>>,
+fn build_cbom(
+    components: Vec<CdxComponent>,
+    dependencies: Vec<Dependency>,
+    src: &str,
     prov: &ProvenanceConfig,
 ) -> CycloneDxCbom {
-    let mut components = Vec::new();
-    let mut duplicate_crypto_crates = Vec::new();
-    let mut unique_crypto_crates = 0usize;
-    let mut shor_broken_count = 0usize;
-    let mut hybrid_or_pq_transition_count = 0usize;
-    let mut grover_halved_count = 0usize;
-    let mut hygiene_primitive_count = 0usize;
-    let mut has_zeroize = false;
-    let mut has_subtle = false;
-
-    for (crate_name, versions) in deps {
-        let Some(rule) = ZCASH_CRYPTO_RULES
-            .iter()
-            .find(|r| r.crate_name == crate_name.as_str())
-        else {
-            continue;
-        };
-
-        unique_crypto_crates += 1;
-        if versions.len() > 1 {
-            duplicate_crypto_crates.push(DuplicateCryptoCrate {
-                name: crate_name.clone(),
-                versions: versions.iter().cloned().collect(),
-            });
-        }
-        if crate_name == "zeroize" {
-            has_zeroize = true;
-        }
-        if crate_name == "subtle" {
-            has_subtle = true;
-        }
-
-        let risk_str = match rule.quantum_risk {
-            QuantumRisk::ShorBroken => "shor_broken",
-            QuantumRisk::HybridOrPqTransition => "hybrid_or_pq_transition",
-            QuantumRisk::GroverHalved => "grover_halved",
-            QuantumRisk::HygienePrimitive => "hygiene_primitive",
-        };
-
-        for version in versions {
-            match rule.quantum_risk {
-                QuantumRisk::ShorBroken => shor_broken_count += 1,
-                QuantumRisk::HybridOrPqTransition => hybrid_or_pq_transition_count += 1,
-                QuantumRisk::GroverHalved => grover_halved_count += 1,
-                QuantumRisk::HygienePrimitive => hygiene_primitive_count += 1,
-            }
-            components.push(CdxComponent {
-                component_type: "cryptographic-asset".to_string(),
-                name: crate_name.clone(),
-                version: version.clone(),
-                purl: format!("pkg:cargo/{crate_name}@{version}"),
-                properties: vec![
-                    CdxProperty {
-                        name: "zcash:primitive_family".to_string(),
-                        value: rule.primitive_family.to_string(),
-                    },
-                    CdxProperty {
-                        name: "zcash:quantum_risk".to_string(),
-                        value: risk_str.to_string(),
-                    },
-                    CdxProperty {
-                        name: "zcash:role".to_string(),
-                        value: rule.zcash_role.to_string(),
-                    },
-                    CdxProperty {
-                        name: "zcash:migration_note".to_string(),
-                        value: rule.migration_note.to_string(),
-                    },
-                ],
-            });
-        }
-    }
-
-    let summary = HygieneSummary {
-        total_crypto_components: components.len(),
-        unique_crypto_crates,
-        duplicate_crypto_crates,
-        shor_broken_count,
-        hybrid_or_pq_transition_count,
-        grover_halved_count,
-        hygiene_primitive_count,
-        has_zeroize,
-        has_subtle,
-    };
-
+    let hash = hex::encode(Sha256::digest(src.as_bytes()));
+    let identity = format!("{}@{}:{hash}", prov.target_repo, prov.target_commit);
+    let serial = Uuid::new_v5(&Uuid::NAMESPACE_URL, identity.as_bytes());
     CycloneDxCbom {
-        bom_format: "CycloneDX".to_string(),
-        spec_version: "1.6".to_string(),
+        schema: "http://cyclonedx.org/schema/bom-1.6.schema.json".into(),
+        serial_number: serial.urn().to_string(),
+        bom_format: "CycloneDX".into(),
+        spec_version: "1.6".into(),
         version: 1,
         metadata: CdxMetadata {
+            timestamp: None,
             component: CdxRootComponent {
-                component_type: "application".to_string(),
+                bom_ref: ROOT.into(),
+                component_type: "application".into(),
                 name: prov.target_repo.clone(),
                 version: prov.target_commit.clone(),
             },
             properties: vec![
-                CdxProperty {
-                    name: "zcash:upstream_target_repo".to_string(),
-                    value: prov.target_repo.clone(),
-                },
-                CdxProperty {
-                    name: "zcash:upstream_target_commit".to_string(),
-                    value: prov.target_commit.clone(),
-                },
-                CdxProperty {
-                    name: "zcash:scan_source".to_string(),
-                    value: prov.source_kind.clone(),
-                },
-                CdxProperty {
-                    name: "zcash:corpus_version".to_string(),
-                    value: prov.corpus_version.clone(),
-                },
-                CdxProperty {
-                    name: "zcash:corpus_git_sha".to_string(),
-                    value: prov.corpus_git_sha.clone(),
-                },
-                CdxProperty {
-                    name: "zcash:corpus_manifest_sha256".to_string(),
-                    value: prov.corpus_manifest_sha256.clone(),
-                },
+                CdxProperty::new("upstream_target_repo", &prov.target_repo),
+                CdxProperty::new("upstream_target_commit", &prov.target_commit),
+                CdxProperty::new("scan_source", &prov.source_kind),
+                CdxProperty::new("source_sha256", &hash),
+                CdxProperty::new("corpus_version", &prov.corpus_version),
+                CdxProperty::new("corpus_git_sha", &prov.corpus_git_sha),
+                CdxProperty::new("corpus_manifest_sha256", &prov.corpus_manifest_sha256),
+                CdxProperty::new("profile_scope", "Representative algorithm parameters only. Versions and edges describe Cargo resolution, not enabled features or runtime use."),
             ],
         },
         components,
-        hygiene_summary: summary,
+        dependencies,
     }
 }
 
-pub fn scan_cargo_manifest(
-    cargo_toml_path: &Path,
-    prov: &ProvenanceConfig,
-) -> Result<CycloneDxCbom, String> {
-    let src = fs::read_to_string(cargo_toml_path)
-        .map_err(|e| format!("Failed reading {}: {e}", cargo_toml_path.display()))?;
-    let deps = parse_cargo_dependencies(&src)?;
-    Ok(build_cbom(&deps, prov))
+/// Scan the direct declarations of a manifest. Version requirements are not resolved PURLs.
+pub fn scan_cargo_manifest(path: &Path, prov: &ProvenanceConfig) -> Result<CycloneDxCbom, String> {
+    let src = fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let mut components = Vec::new();
+    for (name, versions) in parse_cargo_dependencies(&src)? {
+        for version in versions {
+            let mut c = CdxComponent::new(&name, &version);
+            c.purl = None;
+            c.bom_ref = format!("declaration:{name}@{version}");
+            components.push(c);
+        }
+    }
+    Ok(build_cbom(components, Vec::new(), &src, prov))
 }
 
-pub fn scan_cargo_lock_file(
-    cargo_lock_path: &Path,
-    prov: &ProvenanceConfig,
-) -> Result<CycloneDxCbom, String> {
-    let src = fs::read_to_string(cargo_lock_path)
-        .map_err(|e| format!("Failed reading {}: {e}", cargo_lock_path.display()))?;
-    let deps = parse_cargo_lock(&src)?;
-    Ok(build_cbom(&deps, prov))
+/// Resolve the entire lockfile, rejecting missing or ambiguous dependency edges.
+pub fn scan_cargo_lock_file(path: &Path, prov: &ProvenanceConfig) -> Result<CycloneDxCbom, String> {
+    let src = fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let (components, dependencies) = graph::resolve(&src)?;
+    Ok(build_cbom(components, dependencies, &src, prov))
 }
 
 /// Compare two CycloneDX 1.6 CBOMs (e.g., `librustzcash` vs `Zebra`) for cross-implementation drift.
 pub fn diff_cboms(left: &CycloneDxCbom, right: &CycloneDxCbom) -> CbomDiffReport {
     let mut lmap: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
     let mut rmap: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
-    for c in &left.components {
+    for c in left.components.iter().filter(|c| c.classified()) {
         lmap.entry(c.name.clone())
             .or_default()
             .insert(c.version.clone());
     }
-    for c in &right.components {
+    for c in right.components.iter().filter(|c| c.classified()) {
         rmap.entry(c.name.clone())
             .or_default()
             .insert(c.version.clone());
@@ -715,8 +788,10 @@ pub fn diff_cboms(left: &CycloneDxCbom, right: &CycloneDxCbom) -> CbomDiffReport
         version_drifts,
         only_in_left,
         only_in_right,
-        left_duplicates: left.hygiene_summary.duplicate_crypto_crates.clone(),
-        right_duplicates: right.hygiene_summary.duplicate_crypto_crates.clone(),
+        left_paths: graph::paths(left),
+        right_paths: graph::paths(right),
+        left_duplicates: left.hygiene_summary().duplicate_crypto_crates,
+        right_duplicates: right.hygiene_summary().duplicate_crypto_crates,
     }
 }
 
@@ -725,14 +800,14 @@ pub fn render_diff_markdown(diff: &CbomDiffReport, corpus_sha: &str) -> String {
     let mut md = String::new();
     md.push_str("# Zcash Cross-Implementation Cryptographic Drift Report (CycloneDX 1.6 CBOM)\n\n");
     md.push_str(&format!(
-        "- **Left Snapshot:** `{}@{}`\n- **Right Snapshot:** `{}@{}`\n- **Pinned Negative Corpus Manifest SHA-256:** `{}`\n- **Shared Exact Matches:** `{}` crates · **Version Drifts:** `{}` crates\n\n",
+        "Compared `{}@{}` with `{}@{}`. Among shared classified crates, **{}** have identical version sets and **{}** differ.\n\nThe pinned corpus has SHA-256 `{}`.\n\n",
         diff.left_repo,
         diff.left_commit,
         diff.right_repo,
         diff.right_commit,
-        corpus_sha,
         diff.shared_exact_match,
         diff.version_drifts.len(),
+        corpus_sha,
     ));
 
     md.push_str("## 1. Cross-Implementation Cryptographic Version Drift\n\n");
@@ -749,38 +824,48 @@ pub fn render_diff_markdown(diff: &CbomDiffReport, corpus_sha: &str) -> String {
         ));
     }
 
-    md.push_str("\n## 2. Duplicate Cryptographic Crate Versions Within Each `Cargo.lock`\n\n");
-    md.push_str(&format!("### `{}@{}`\n", diff.left_repo, diff.left_commit));
-    if diff.left_duplicates.is_empty() {
-        md.push_str("- None detected.\n");
-    } else {
-        for dup in &diff.left_duplicates {
-            md.push_str(&format!(
-                "- **`{}`**: `{}`\n",
-                dup.name,
-                dup.versions.join("`, `")
-            ));
+    md.push_str("\n## 2. Duplicate versions and dependency paths\n\n");
+    md.push_str("Each line shows a shortest Cargo.lock path from a local package to one duplicate version. Paths stop at other local packages, which have their own entries. Lockfiles include optional and development dependencies. Runtime use requires separate confirmation.\n");
+    for (repo, commit, duplicates, paths) in [
+        (
+            &diff.left_repo,
+            &diff.left_commit,
+            &diff.left_duplicates,
+            &diff.left_paths,
+        ),
+        (
+            &diff.right_repo,
+            &diff.right_commit,
+            &diff.right_duplicates,
+            &diff.right_paths,
+        ),
+    ] {
+        md.push_str(&format!("\n### `{repo}@{commit}`\n"));
+        if duplicates.is_empty() {
+            md.push_str("\nNo duplicate versions found.\n");
+        }
+        for dup in duplicates {
+            for version in &dup.versions {
+                let label = format!("{}@{version}", dup.name);
+                md.push_str(&format!("\n#### `{label}`\n\n"));
+                let mut found = false;
+                for path in paths.iter().filter(|p| {
+                    p.rsplit(" → ")
+                        .next()
+                        .is_some_and(|s| s.split('#').next() == Some(label.as_str()))
+                }) {
+                    md.push_str(&format!("- `{path}`\n"));
+                    found = true;
+                }
+                if !found {
+                    md.push_str("No path from a local package in this input.\n");
+                }
+            }
         }
     }
-    md.push_str(&format!(
-        "\n### `{}@{}`\n",
-        diff.right_repo, diff.right_commit
-    ));
-    if diff.right_duplicates.is_empty() {
-        md.push_str("- None detected.\n");
-    } else {
-        for dup in &diff.right_duplicates {
-            md.push_str(&format!(
-                "- **`{}`**: `{}`\n",
-                dup.name,
-                dup.versions.join("`, `")
-            ));
-        }
-    }
-
     md.push_str("\n## 3. Repository-Specific Cryptographic Crates\n\n");
     md.push_str(&format!(
-        "- **Only in `{}` ({}):** {}\n",
+        "- **Only in `{}` ({})** — {}\n",
         diff.left_repo,
         diff.only_in_left.len(),
         diff.only_in_left
@@ -790,7 +875,7 @@ pub fn render_diff_markdown(diff: &CbomDiffReport, corpus_sha: &str) -> String {
             .join(", ")
     ));
     md.push_str(&format!(
-        "- **Only in `{}` ({}):** {}\n",
+        "- **Only in `{}` ({})** — {}\n",
         diff.right_repo,
         diff.only_in_right.len(),
         diff.only_in_right
@@ -812,41 +897,75 @@ mod tests {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
         let lrz_lock = root.join("examples/upstream_snapshots/librustzcash_8b64dad157_Cargo.lock");
         let zeb_lock = root.join("examples/upstream_snapshots/zebra_42a0218c69_Cargo.lock");
-        if lrz_lock.is_file() && zeb_lock.is_file() {
-            let p_lrz = ProvenanceConfig {
-                target_repo: "zcash/librustzcash".to_string(),
-                target_commit: "8b64dad157".to_string(),
-                source_kind: "Cargo.lock".to_string(),
-                corpus_version: "0.2.0-proto".to_string(),
-                corpus_git_sha: "ci".to_string(),
-                corpus_manifest_sha256: "sha".to_string(),
-            };
-            let p_zeb = ProvenanceConfig {
-                target_repo: "ZcashFoundation/zebra".to_string(),
-                target_commit: "42a0218c69".to_string(),
-                source_kind: "Cargo.lock".to_string(),
-                corpus_version: "0.2.0-proto".to_string(),
-                corpus_git_sha: "ci".to_string(),
-                corpus_manifest_sha256: "sha".to_string(),
-            };
-            let cbom_l = scan_cargo_lock_file(&lrz_lock, &p_lrz).expect("scan lrz lock");
-            let cbom_z = scan_cargo_lock_file(&zeb_lock, &p_zeb).expect("scan zebra lock");
+        let p_lrz = provenance("zcash/librustzcash", "8b64dad157");
+        let p_zeb = provenance("ZcashFoundation/zebra", "42a0218c69");
+        let cbom_l = scan_cargo_lock_file(&lrz_lock, &p_lrz).expect("scan lrz lock");
+        let cbom_z = scan_cargo_lock_file(&zeb_lock, &p_zeb).expect("scan zebra lock");
 
-            assert!(cbom_l.hygiene_summary.unique_crypto_crates >= 35);
-            assert!(cbom_z.hygiene_summary.unique_crypto_crates >= 35);
-            assert!(cbom_l.hygiene_summary.has_zeroize && cbom_l.hygiene_summary.has_subtle);
-            assert!(cbom_z.hygiene_summary.has_zeroize && cbom_z.hygiene_summary.has_subtle);
-            assert!(!cbom_l.hygiene_summary.duplicate_crypto_crates.is_empty());
+        assert!(cbom_l.hygiene_summary().unique_crypto_crates >= 35);
+        assert!(cbom_z.hygiene_summary().unique_crypto_crates >= 35);
+        assert!(cbom_l.hygiene_summary().has_zeroize && cbom_l.hygiene_summary().has_subtle);
+        assert!(cbom_z.hygiene_summary().has_zeroize && cbom_z.hygiene_summary().has_subtle);
+        assert!(!cbom_l.hygiene_summary().duplicate_crypto_crates.is_empty());
 
-            let diff = diff_cboms(&cbom_l, &cbom_z);
-            assert!(diff
-                .version_drifts
-                .iter()
-                .any(|d| d.crate_name == "zeroize"));
-            assert!(diff
-                .version_drifts
-                .iter()
-                .any(|d| d.crate_name == "zcash_transparent"));
+        let encoded = serde_json::to_vec(&cbom_l).expect("serialize");
+        let restored: CycloneDxCbom = serde_json::from_slice(&encoded).expect("load standard BOM");
+        let diff = diff_cboms(&restored, &cbom_z);
+        assert_eq!(diff.shared_exact_match, 20);
+        assert_eq!(diff.version_drifts.len(), 17);
+        assert_eq!(cbom_l.components.len(), 734);
+        assert_eq!(cbom_z.components.len(), 723);
+        assert!(diff.left_paths.iter().any(|p| p.ends_with("sha2@0.10.8")));
+        assert!(diff.left_paths.iter().any(|p| p.ends_with("sha2@0.11.3")));
+        assert!(diff
+            .version_drifts
+            .iter()
+            .any(|d| d.crate_name == "zeroize"));
+        assert!(diff
+            .version_drifts
+            .iter()
+            .any(|d| d.crate_name == "zcash_transparent"));
+    }
+
+    fn provenance(repo: &str, commit: &str) -> ProvenanceConfig {
+        ProvenanceConfig {
+            target_repo: repo.into(),
+            target_commit: commit.into(),
+            source_kind: "Cargo.lock".into(),
+            corpus_version: env!("CARGO_PKG_VERSION").into(),
+            corpus_git_sha: "ci".into(),
+            corpus_manifest_sha256: "sha".into(),
         }
+    }
+
+    #[test]
+    fn serial_binds_target_and_contents_and_timestamp_is_opt_in() {
+        let prov = provenance("example/repo", "first");
+        let make = |src, p| build_cbom(Vec::new(), Vec::new(), src, p);
+        let mut bom = make("one", &prov);
+        assert_eq!(bom.serial_number, make("one", &prov).serial_number);
+        assert_ne!(bom.serial_number, make("two", &prov).serial_number);
+        let prov = provenance("example/repo", "second");
+        assert_ne!(bom.serial_number, make("one", &prov).serial_number);
+        let json = serde_json::to_value(&bom).expect("JSON");
+        assert!(json["metadata"].get("timestamp").is_none());
+        assert!(json.get("hygiene_summary").is_none());
+        assert!(bom.set_timestamp("invalid").is_err());
+        let stamp = "2026-01-01T12:00:00Z";
+        bom.set_timestamp(stamp).expect("valid timestamp");
+        assert_eq!(bom.metadata.timestamp.as_deref(), Some(stamp));
+    }
+
+    #[test]
+    fn algorithm_profiles_do_not_assign_levels_to_wrappers() {
+        let sha = CdxComponent::new("sha2", "0.10.8");
+        let profile = sha
+            .crypto_properties
+            .expect("SHA profile")
+            .algorithm_properties;
+        assert_eq!(profile.primitive, "hash");
+        assert_eq!(profile.nist_quantum_security_level, Some(2));
+        let wrapper = CdxComponent::new("pczt", "0.11.0");
+        assert!(wrapper.classified() && wrapper.crypto_properties.is_none());
     }
 }

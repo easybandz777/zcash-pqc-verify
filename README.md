@@ -3,61 +3,106 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![CI](https://github.com/easybandz777/zcash-pqc-verify/actions/workflows/ci.yml/badge.svg)](https://github.com/easybandz777/zcash-pqc-verify/actions/workflows/ci.yml)
 
-**Standalone MIT-licensed Rust Cryptographic Bill of Materials (`zcash-cbom`), cross-implementation lockfile drift analyzer, and upstream-aligned versioned negative-corpus verifier (`zcash-pqc-kat`) for Zcash post-NU8 (`ZIP 273/274`, `ZIP 2005`, `ZIP 2006`, `ZIP 374`) and NU9 post-quantum hardening across `librustzcash` and `Zebra`.**
+**v0.3.0-proto** checks Zcash codec behavior, inventories Rust source and compares cryptographic dependencies in two pinned Cargo lockfiles. QUANT LAB USA INC maintains this standalone MIT project in support of Zcash Community Grants #690 ([forum topic 60401](https://forum.zcashcommunity.com/t/zcash-pqc-conformance-cbom-fuzzing-suite-librustzcash-zebra-48-500/60401)).
 
-Built by **QUANT LAB USA INC** in support of **Zcash Community Grants `#690`** (companion forum thread: [Topic #60401](https://forum.zcashcommunity.com/t/zcash-pqc-conformance-cbom-fuzzing-suite-librustzcash-zebra-48-500/60401)).
+**Committee review** · [One-page brief](output/pdf/zcg-690-review.pdf) · [Offline evidence viewer](reports/review.html) · [Machine-readable observations and hashes](reports/evidence.json)
 
-> **Live Verified Report (No Build Required):** See **[reports/librustzcash_vs_zebra_cbom_diff.md](reports/librustzcash_vs_zebra_cbom_diff.md)** for the real transitive `Cargo.lock` cryptographic inventory, duplicate-version findings (`sha2`, `sha3`, `ripemd`), and exact `librustzcash@8b64dad157` ↔ `Zebra@42a0218c69` version drift report verified in CI.
+Four negative cases decode successfully. Two then fail the ZIP 48 threshold check. The other two carry unknown scheme bytes preserved by design and fail a local payment rule. A test that required universal parser rejection would report all four incorrectly. The wire suite checks where each decision happens.
 
-> **Zero upstream maintenance burden & explicit scope hygiene:**
-> - Runs **externally** against pinned `librustzcash` and `Zebra` `Cargo.lock` / `Cargo.toml` snapshots without requiring upstream PRs or adding CI maintenance burden to core teams.
-> - Explicitly **excludes** Zebra OSS-Fuzz integration and existing NU8 PQ fuzz targets already landed in `ZcashFoundation/zebra` (`#12862`, `#12890`, `#12954`).
-> - Directly implements `@anggadzatma`’s requested **versioned negative corpus** and **joint CBOM ↔ corpus provenance pinning** (`corpus_version`, `corpus_git_sha`, `corpus_manifest_sha256`, `upstream_target_commit`).
+Open the PDF directly on GitHub or save the HTML file and open it locally. The viewer uses native disclosure controls, has no scripts or external assets, and includes per-case commands and direct links to the pinned source.
 
----
+- [Dependency paths and version drift](reports/librustzcash_vs_zebra_cbom_diff.md) shows **20 matching version sets and 17 differing sets** among shared classified crates.
+- [Source hygiene inventory](reports/librustzcash_hygiene_audit.md) covers **77 Rust files** in `zcash_keys`, `zcash_transparent` and `pczt`. It lists direct evidence and review questions.
+- [Versioned corpus](corpus/negative/manifest.json) contains **14 wire cases and 15 offline model cases**. Each entry has a SHA-256 digest, upstream reference, expected outcome and single-case command.
 
-## Workspace Crates
+## Reproduce the checks
 
-| Crate | Binary | What It Does |
-|---|---|---|
-| `crates/zcash-cbom` | `zcash-cbom` | Scans full transitive **`Cargo.lock`** (and `Cargo.toml`) graphs across **`zcash/librustzcash@8b64dad157`** (post-`#3792 pq-transparent-pool`) and **`ZcashFoundation/zebra@42a0218c69`** (post-`#12954`). Emits **CycloneDX 1.6 CBOM JSON** with Shor/Grover/PQ-transition classification, detects **duplicate crypto crate versions inside a lockfile**, checks `zeroize`/`subtle` transitive coverage, and computes **cross-implementation drift diffs** (`zcash-cbom diff`) pinned to the negative-corpus manifest SHA-256. |
-| `crates/zcash-pqc-kat` | `zcash-pqc-kat` | Replays **15 deterministic single-byte & boundary negative vectors** (`corpus/negative/manifest.json`) aligned directly with upstream `librustzcash@8b64dad157`:<br>• **`DataTypecode::PqP2sh` (`0x04`) / `PqP2shReceiver` (`33` bytes) / `PqScheme::BONSAI` (`0x01`)** (`components/zcash_address/src/kind/unified/pq.rs`)<br>• **PCZT v3 canonicality & ZIP 48 Rev 1 `2..=20` PQ threshold rules** (`pczt/src/v3.rs`: trailing data, non-canonical CompactSize varints, duplicate/unsorted map keys, present empty bundle, threshold `<2`/`>20`, and all-or-nothing PQ signature verification).<br>**Fail-closed:** CI fails if a malformed vector is accepted, if its rejection class drifts (`parse_error` ↔ `verification_or_consensus_error`), or if its SHA-256 mismatches. |
+Use stable Rust with rustfmt and Clippy. The workspace declares Rust 1.92 to match [the pinned upstream workspace](https://github.com/zcash/librustzcash/tree/8b64dad157d4119c081f944128f9b2882e03abbf). The first build needs Git and network access. Run these commands from the repository root.
 
----
-
-## Quick Start
-
-```bash
-# Run full workspace unit & integration tests
+```sh
+cargo fmt --all -- --check
+cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
-
-# Replay the 15 upstream-aligned negative vectors (fail-closed)
-cargo run --bin zcash-pqc-kat -- replay corpus/negative/manifest.json
-
-# Scan full transitive Cargo.lock graphs for librustzcash & Zebra
-cargo run --bin zcash-cbom -- scan-lock \
-  examples/upstream_snapshots/librustzcash_8b64dad157_Cargo.lock \
-  --target-repo zcash/librustzcash \
-  --target-commit 8b64dad157 \
-  --corpus-manifest corpus/negative/manifest.json \
-  --out ./cbom_librustzcash.json
-
-cargo run --bin zcash-cbom -- scan-lock \
-  examples/upstream_snapshots/zebra_42a0218c69_Cargo.lock \
-  --target-repo ZcashFoundation/zebra \
-  --target-commit 42a0218c69 \
-  --corpus-manifest corpus/negative/manifest.json \
-  --out ./cbom_zebra.json
-
-# Diff both CycloneDX 1.6 CBOMs into Markdown
-cargo run --bin zcash-cbom -- diff \
-  ./cbom_librustzcash.json \
-  ./cbom_zebra.json \
-  --markdown-out reports/librustzcash_vs_zebra_cbom_diff.md
+cargo run --locked -p zcash-pqc-kat-upstream -- replay corpus/negative/manifest.json
+cargo run --offline --locked -p zcash-pqc-kat -- replay corpus/negative/manifest.json
 ```
 
----
+To validate the CBOMs and compare the six tracked outputs, use Python 3.11 or later, Git, curl, cmp and diff.
 
-## License
+```sh
+python3 -m venv target/reports-venv
+target/reports-venv/bin/python -m pip install -r scripts/requirements.txt
+target/reports-venv/bin/python scripts/reports.py
+```
 
-MIT License — see [LICENSE](LICENSE). Copyright © 2026 QUANT LAB USA INC.
+[The script](scripts/reports.py) fetches a shallow detached checkout into `target/librustzcash`, verifies its full commit and compares its lockfile with the snapshot. It caches the digest-pinned [official CycloneDX 1.6 schema](https://cyclonedx.org/schema/bom-1.6.schema.json) in `target/reports/`. It validates both JSON documents, independently checks every dependency edge, compares repeated CBOMs byte for byte, and compares the manifest, Markdown reports, recorded evidence, offline viewer and PDF with the tracked files. PDF metadata uses the pinned upstream commit time for reproducibility. Pass `--write` to regenerate tracked outputs after an intentional change.
+
+## What the codec checks establish
+
+The upstream package uses Git revision `8b64dad157` for `zcash_address`, `f4jumble`, `pczt` and `zcash_transparent`. The separate `zcash_note_encryption` package uses the upstream lockfile's registry version `0.5.1` for a ciphertext size check.
+
+| Wire cases | Expected result at the pin |
+|---|---|
+| 32- and 34-byte receivers, short F4Jumble input, incorrect inner HRP padding | Both address APIs reject. The detailed decoder reports `InvalidEncoding` with the expected reason. |
+| Two PqP2sh receivers | `DuplicateTypecode(PQ_P2SH)` |
+| Scheme bytes 0 and 2 | Both APIs preserve the byte. A local NU8 payment rule classifies these after decoding. The Bonsai byte 1 round-trips as a positive control. |
+| Extra byte after a v3 PCZT | `Pczt::parse` returns `TrailingData`. |
+| Overlong varint, repeated or unsorted proprietary keys, present empty transparent bundle | `Pczt::parse` returns `NonCanonical`. The [v3 encoding](https://github.com/zcash/librustzcash/blob/8b64dad157/pczt/src/v3.rs) uses Postcard varints. CompactSize belongs to the address TLV and the local model. |
+| One or 21 threshold keys | The canonical PCZT parses. The [ZIP 48 body parser](https://github.com/zcash/librustzcash/blob/8b64dad157/zcash_transparent/src/bundle/pq/threshold.rs) returns `KeyCount(1)` or `KeyCount(21)`. |
+
+The complete replay checks the manifest against the fixed catalog and fails on unexpected acceptance, stage, class or error variant. The broader class `verification_or_consensus_error` includes the two post-decode checks above. The suite does not execute consensus, validate signatures or run a spend finalizer.
+
+The lightweight `zcash-pqc-kat` command checks the 15 original model cases and reports deferred wire cases separately. Those models use raw TLVs and a simplified map with a synthetic integrity tag. Their upstream error pattern is explicitly marked `not_applicable:offline_model`. Use `generate-reference` for a model-only file and the upstream command for the complete manifest.
+
+```sh
+cargo run --locked -p zcash-pqc-kat-upstream -- generate target/manifest.json
+cargo run --locked -p zcash-pqc-kat-upstream -- replay target/manifest.json --only wire-pczt-trailing
+cargo run --locked -p zcash-pqc-kat-upstream -- replay target/manifest.json --out target/replay.json
+```
+
+## Inspect the CBOMs
+
+| Snapshot | Packages | Lockfile edges | Classified names | Classified entries | Duplicate names |
+|---|---:|---:|---:|---:|---:|
+| `zcash/librustzcash@8b64dad157` | 734 | 2,787 | 41 | 44 | 3 |
+| `ZcashFoundation/zebra@42a0218c69` | 723 | 2,538 | 38 | 40 | 2 |
+
+The full graphs include intermediate libraries and link the metadata root to packages without a source. The table excludes these synthetic root edges. Lockfiles can include development and optional dependencies. To inspect a single snapshot, run the following command.
+
+```sh
+cargo run --locked -p zcash-cbom -- scan-lock \
+  examples/upstream_snapshots/librustzcash_8b64dad157_Cargo.lock \
+  --target-repo zcash/librustzcash --target-commit 8b64dad157 \
+  --corpus-manifest corpus/negative/manifest.json \
+  --corpus-git-sha "$(git hash-object corpus/negative/manifest.json)" \
+  --out target/reports/cbom_librustzcash.json
+```
+
+The report script emits both CBOMs. To compare them again, run the following command.
+
+```sh
+cargo run --locked -p zcash-cbom -- diff \
+  target/reports/cbom_librustzcash.json target/reports/cbom_zebra.json \
+  --markdown-out target/reports/drift.md
+```
+
+Serial numbers use UUIDv5 over repository, revision and input SHA-256. The corpus Git ID is the manifest's blob ID. Supplying `--timestamp <RFC3339>` records an explicit instant. The default omits time. Use `scan` for direct Cargo.toml declarations without resolved edges.
+
+Numeric levels describe named example profiles, including the [NIST reference categories](https://csrc.nist.gov/projects/post-quantum-cryptography/post-quantum-cryptography-standardization/evaluation-criteria/security-%28evaluation-criteria%29) for AES-128 and SHA-256/SHA3-256. Category zero marks the inventory's Shor-affected profiles. Unspecified levels are omitted. Cargo metadata cannot establish which parameter set runs, certify a crate or inventory actual key material. Protocol and hygiene libraries retain their role properties.
+
+## Review Rust source
+
+```sh
+cargo run --locked -p zcash-cbom -- audit-source target/librustzcash/pczt/src \
+  --out target/reports/pczt.json
+```
+
+The `syn` visitor selected 15 declarations by name and another 36 by documentation, including error types and public metadata. It saw no explicit unsafe blocks in the three source trees. The report covers syntax before macro expansion or feature selection. Trait aliases, wrapper behavior, control flow and timing require manual review.
+
+## Scope and disclosure
+
+[Four external round-trip templates](fuzz-templates/README.md) await maintainer confirmation on [librustzcash#3339](https://github.com/zcash/librustzcash/issues/3339). CI type-checks them without running fuzz campaigns. Zebra OSS-Fuzz integration and the Zebra NU8 PQ targets in #12862, #12890 and #12954 remain outside this project.
+
+Keep work in this repository. Do not open unsolicited upstream contributions. Stop on any real security finding, keep details only in the ignored `local_security_triage.md`, and follow [SECURITY.md](SECURITY.md) for private disclosure. See [CONTRIBUTING.md](CONTRIBUTING.md) for AI disclosure and human review requirements.
+
+[MIT License](LICENSE) · Copyright © 2026 QUANT LAB USA INC.
