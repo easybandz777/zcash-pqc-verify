@@ -1,0 +1,35 @@
+{
+  "app_repository": "Zkignal/zignal",
+  "package": "zcash_client_backend",
+  "cargo_lock": "vendor/zcash-swift-wallet-sdk/Cargo.lock",
+  "swift_resolved": "ios/Zignal/Zignal.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved",
+  "observations": [
+    {
+      "app_commit": "81f76549c4bb7dc8fcd779d812798e411e0723c6",
+      "cargo_lock_sha256": "6935ec3dbad5720de5a5b5e1ca37111149e28ef5a23da59f69a84a8dd92705d1",
+      "swift_resolved_sha256": "f907f2480c08af9891b258ccaae2245061c6c7d7ae0bc163208ac1da1d615e05",
+      "version": "0.25.0",
+      "source_repo": "zcash/librustzcash",
+      "source_commit": "9a3ffd33a8cd05be03d3fddceeeb571cb3208b61",
+      "upgrade_support": "unverified"
+    },
+    {
+      "app_commit": "cb38171a39a5c3e93f1170591e8eecdf390e0da7",
+      "cargo_lock_sha256": "ef41ceeca1913f8cbaf06c0da564b633ef5c7f9cb2be63dd6e16a5343bfc6f75",
+      "swift_resolved_sha256": "f907f2480c08af9891b258ccaae2245061c6c7d7ae0bc163208ac1da1d615e05",
+      "version": "0.25.0",
+      "source_repo": "Zkignal/librustzcash",
+      "source_commit": "3ac18fdb130cc86ee57b670d55ee57d7dcb0f46f",
+      "upgrade_support": "unverified"
+    },
+    {
+      "app_commit": "9d23ee7da2504d1bc739be7d6b8b181ff541d2d2",
+      "cargo_lock_sha256": "b2708e022fbc46aa74e769efe3be7514a7a619cbdfcd25dfa0cbd819d4ddf171",
+      "swift_resolved_sha256": "f907f2480c08af9891b258ccaae2245061c6c7d7ae0bc163208ac1da1d615e05",
+      "version": "0.26.0",
+      "source_repo": "Zkignal/librustzcash",
+      "source_commit": "43fdac0a65a3fb913d5e66e3c54caea046b7824e",
+      "upgrade_support": "unverified"
+    }
+  ]
+}
