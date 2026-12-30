@@ -60,6 +60,24 @@ cargo run --locked -p zcash-pqc-kat-upstream -- replay target/manifest.json --on
 cargo run --locked -p zcash-pqc-kat-upstream -- replay target/manifest.json --out target/replay.json
 ```
 
+## Review changes between two Cargo.lock files
+
+[Review three real changes](examples/lock-review/REVIEW.md) and reproduce the [12 pinned comparisons](examples/lock-review/pins.json) across six projects. The replay checks 38 file controls, 242 shortest paths and the exact bytes of the JSON and Markdown reports.
+
+Run the [synthetic wallet example](examples/lock-review/README.md) from this checkout. The new command reads local files without invoking Cargo or building their projects.
+
+```sh
+cargo run --locked -p zcash-cbom -- compare-locks \
+  examples/lock-review/before.lock examples/lock-review/after.lock \
+  --from wallet-demo --format markdown
+```
+
+Omit `--format` for deterministic JSON. The report groups resolved source changes at the same name and version, lists packages entering and leaving, and compares direct dependencies of retained packages. The review label highlights the first applicable category. All arrays remain available. When only unmodeled bytes differ, inspect the raw Git diff.
+
+- Optional `--from` accepts a unique package name or quoted `'name version'` in both files. It adds whole-graph reachability counts for the changed packages present on each side and up to 16 example shortest paths per side, prioritizing changed origins. A parent with multiple changes counts once. This does not filter the report or resolve active features.
+- Supported inputs are a subset of Cargo lockfiles v3 and v4 up to 8 MiB each. Name and version pairs must be unique. Supported sources are crates.io with a checksum, pinned HTTPS GitHub repositories and records with no explicit source. Git ref queries are omitted. Local file contents are unknown.
+- Exit 0 means the comparison was written. Invalid arguments or unsupported input return 2. A write error returns 1. No result certifies compatibility or binary contents. Output includes dependency names, repository identifiers and revisions. Review before sharing.
+
 ## Inspect the CBOMs
 
 | Snapshot | Packages | Lockfile edges | Classified names | Classified entries | Duplicate names |

@@ -48,3 +48,34 @@ jobs:
         run: |
           cargo fmt --manifest-path fuzz-templates/Cargo.toml -- --check
           cargo check --locked --manifest-path fuzz-templates/Cargo.toml --bins
+
+  lock-review:
+    name: Lockfile replay (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            arch: x86_64
+          - runner: ubuntu-24.04-arm
+            arch: aarch64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Confirm architecture and build the CLI
+        run: |
+          test "$(uname -m)" = "${{ matrix.arch }}"
+          rustc -Vv
+          cargo build --locked -p zcash-cbom
+          cargo test --offline --locked -p zcash-cbom
+      - name: Compare pinned lockfiles and verify report hashes
+        run: |
+          python3 scripts/replay_locks.py | tee -a "$GITHUB_STEP_SUMMARY"
+        shell: bash

@@ -1,0 +1,194 @@
+[
+  {
+    "repository": "Zkignal/zignal",
+    "path": "vendor/zcash-swift-wallet-sdk/Cargo.lock",
+    "root": "libzcashlc",
+    "before": {
+      "commit": "81f76549c4bb7dc8fcd779d812798e411e0723c6",
+      "sha256": "6935ec3dbad5720de5a5b5e1ca37111149e28ef5a23da59f69a84a8dd92705d1"
+    },
+    "after": {
+      "commit": "cb38171a39a5c3e93f1170591e8eecdf390e0da7",
+      "sha256": "ef41ceeca1913f8cbaf06c0da564b633ef5c7f9cb2be63dd6e16a5343bfc6f75"
+    },
+    "report_sha256": "a4f072572dceb5f59de6239acfba53d323eafe1ec67a73250a229baca286310d",
+    "rooted_json_sha256": "c5840fe00cf6498c1642fea7447508a3653beb0d87f848814c09371ac8bee56e",
+    "rooted_md_sha256": "0279900923afbd9ed0b14e2ed57f38784cd52e500e9f7904d16abdab4786a22c"
+  },
+  {
+    "repository": "Zkignal/zignal",
+    "path": "vendor/zcash-swift-wallet-sdk/Cargo.lock",
+    "root": "libzcashlc",
+    "before": {
+      "commit": "cb38171a39a5c3e93f1170591e8eecdf390e0da7",
+      "sha256": "ef41ceeca1913f8cbaf06c0da564b633ef5c7f9cb2be63dd6e16a5343bfc6f75"
+    },
+    "after": {
+      "commit": "9d23ee7da2504d1bc739be7d6b8b181ff541d2d2",
+      "sha256": "b2708e022fbc46aa74e769efe3be7514a7a619cbdfcd25dfa0cbd819d4ddf171"
+    },
+    "report_sha256": "d056410c7f94783efb49d28b3b04f643a1ff49d512068867a5f56c2294c832ea",
+    "rooted_json_sha256": "3d2365547443c3ef25d50b35398ca45e2e958c09b3d964374884be781b4b626c",
+    "rooted_md_sha256": "379d83861f02e0b1c4101236224240f9472483a97a176be23e53a7b331ef1897"
+  },
+  {
+    "repository": "zcash/zcash-android-wallet-sdk",
+    "path": "backend-lib/Cargo.lock",
+    "root": "zcash-android-wallet-sdk",
+    "before": {
+      "commit": "3a13980b2fc4c4d35a41ee4f6557438861204d87",
+      "sha256": "73d3ee18a6569dce89a485f1f7e9ffcef6bdacb9d8dcb24b46d686b7520eef1c"
+    },
+    "after": {
+      "commit": "f3ac748cf7a8874afde803975acc107a2542551f",
+      "sha256": "4d9b9efb145c429f60fd34eeb3e13104d843b1727b3f929abe849e8f96c112ec"
+    },
+    "report_sha256": "4ffb7555d214e7cfdb613246a11cd4e480509fda57ed256392bad610f2dc2f59",
+    "rooted_json_sha256": "18a994afa0b49b599f15b1dc47b5664955a12a52b5dec91924b9983977504c22",
+    "rooted_md_sha256": "76027053b042f4a99c24c3d4ad4a4d978ceba78aa49ca6eb52e829fd8949f9d9"
+  },
+  {
+    "repository": "zcash/zcash-swift-wallet-sdk",
+    "path": "Cargo.lock",
+    "root": "libzcashlc",
+    "before": {
+      "commit": "ea9358c112d1bbb6756afb63464e270ce55953f0",
+      "sha256": "e887fa176f4fb05d93832601600c95f2734a5d33fd333e8f502953dc6652dbfb"
+    },
+    "after": {
+      "commit": "566f5ae3d2337475c601817cb0d12cdb28e9792c",
+      "sha256": "a67461bd70606bff50719e7359737dc34e2fc3c1574b7d7fb3ca6596ab788adb"
+    },
+    "report_sha256": "b7e9f5461c43861dfa993ca58735df57bd8686a0b25dbe13d3d6d4cfaf02ad79",
+    "rooted_json_sha256": "3171c5cf1451ff3a9e94172f61682ed465f4dda74d7135be4a3c66cb75da6df6",
+    "rooted_md_sha256": "b97b9f3e1417e1f26347a6d03369032092de5d039eb7abc54cf1d5728f57ef57"
+  },
+  {
+    "repository": "zcash/librustzcash",
+    "path": "Cargo.lock",
+    "root": "zcash_client_backend",
+    "before": {
+      "commit": "aae035bf8f38dbc7c076cb7e96ed8facb0fbc7d0",
+      "sha256": "74596466bb21d71eda3b35693f770ee2205eb66f4f70265da5664d0ce5fba711"
+    },
+    "after": {
+      "commit": "8b64dad157d4119c081f944128f9b2882e03abbf",
+      "sha256": "8e465cae69f4129a40294ef8d358df4fc106279f3b7483d20dd026b4b9b1330e"
+    },
+    "report_sha256": "3b31398c2696884ae936faadadf7ac6bddb98452d1bcb7853105da50ef6a14fc",
+    "rooted_json_sha256": "95149a0334740507e252279a1665c95e649736ebe1bd8e323e017bd74001ac5c",
+    "rooted_md_sha256": "2f788cd65ddc4b9c48f7125c9795fc6a4a521f0470172d453b0cea15ff9aa23e"
+  },
+  {
+    "repository": "ZcashFoundation/zebra",
+    "path": "Cargo.lock",
+    "root": "zebrad",
+    "before": {
+      "commit": "bda9d81154fa57ed0cdd09eb3a8a21098d6f7188",
+      "sha256": "48b06253a3299e1ba278386dfed94aef45cda716e035dadd8ffe48e62b9804d9"
+    },
+    "after": {
+      "commit": "8f45d839ad03092c9f888d42d70fae8be2dd42e9",
+      "sha256": "a07a15701a7dbdffb0f85563d82e126f3df1bee86b35880ad83a96fd6d276db1"
+    },
+    "report_sha256": "f5a38b8684a40315bf87213c9679231d43a52f75586993155388ead355ccb1ce",
+    "rooted_json_sha256": "6d3e6022d66f066436cfa7da15ea10b58f5be531286d88519e0986c73873f56f",
+    "rooted_md_sha256": "fdc69db0127c6d0fffcdad5d344a3c285c72657184a2cffc30dba2af423c5120"
+  },
+  {
+    "repository": "zingolabs/zingolib",
+    "path": "Cargo.lock",
+    "root": "zingolib",
+    "before": {
+      "commit": "33db22ac11839ecbb06580fd10813bf1ccf8a12e",
+      "sha256": "65a03fc97f98e56095b6058b21729ca1687bc288d692533aa3630f463a732c19"
+    },
+    "after": {
+      "commit": "baa68489bcea273580b853d28f2b18b11a29f2e5",
+      "sha256": "fb70d327ed8e042140018c7f161e22dcc807fa8eab492f9c7023dceb1e1cfc08"
+    },
+    "report_sha256": "a954d1f83d677695b07111145c362e04fd77ca363a8a8f72c05163ce8f441ee3",
+    "rooted_json_sha256": "2d9f09e5c2cb11fe2a2ea94a73155816ab7dcd8d7bb4b602858c4a853d127ddc",
+    "rooted_md_sha256": "4fb6a1accb6fa922cbdd4c935516ee52f8775d48a2aa80dce007416be6945aee"
+  },
+  {
+    "repository": "zingolabs/zingolib",
+    "path": "Cargo.lock",
+    "root": "zingolib",
+    "before": {
+      "commit": "44888551bb9f59725e9df1405255442fb8fac29d",
+      "sha256": "2246b9b679dae849cd887c003ec66f95a3aad09f5fdd2209c4b39acd663ad019"
+    },
+    "after": {
+      "commit": "626e1f14bb19b39648b38d930c54f8dc78953da8",
+      "sha256": "12e35ccb5397087771ffdf30e46cf91cf6df9bb96f675d717d4aa2d22c4d3640"
+    },
+    "report_sha256": "e991c7429be9702db514d6f3ab352d7606deb0611b6ad76126895075572427c8",
+    "rooted_json_sha256": "136b1d6b67cae76484831c16ba2c90808cea65af3d806924f93a0bda7be7653f",
+    "rooted_md_sha256": "c1007dace2864d20b8677b7a2190a8df76fb68f04d46b40a2ad54f1662e5cddc"
+  },
+  {
+    "repository": "zingolabs/zingolib",
+    "path": "Cargo.lock",
+    "root": "zingolib",
+    "before": {
+      "commit": "9d286ce25870e336f0feb2283aeb6babc8bac079",
+      "sha256": "dfac0f6886837114d9f3e5e42265cfc0e8196dca192504eea71e49ceae6b816c"
+    },
+    "after": {
+      "commit": "fe6df010c4028fe6b1017482cb71c56755cdf0d6",
+      "sha256": "2246b9b679dae849cd887c003ec66f95a3aad09f5fdd2209c4b39acd663ad019"
+    },
+    "report_sha256": "981315ead390aac30503f5909808671408cff6c5ca2e14c422d4b0abdac92a2b",
+    "rooted_json_sha256": "bf9aa3d82293616f688ca3a79941fff9abd7abba4010b23d64edfde11c826636",
+    "rooted_md_sha256": "dc79f71c9294daefa36e6f9f2a5a13e5952bd44ce59b7ae9a2652953cc8b2ffc"
+  },
+  {
+    "repository": "zingolabs/zingolib",
+    "path": "Cargo.lock",
+    "root": "zingolib",
+    "before": {
+      "commit": "7e1d66752c4f37bf512ab2b9e87baa5558f23024",
+      "sha256": "b74413ba9a07be273ef4c17255f6abcb9d628414c731c86e173b6cbd54cd0d93"
+    },
+    "after": {
+      "commit": "dae95161bcd6c71d33829fbf2aef651b248b530b",
+      "sha256": "dfac0f6886837114d9f3e5e42265cfc0e8196dca192504eea71e49ceae6b816c"
+    },
+    "report_sha256": "10717050e9ad268e2bd310ac3d7a2dadc69fd7da58408e91139d1c625e89824c",
+    "rooted_json_sha256": "2160053a68164062360d8830169745f246edee3eab91d3810f110afb3a8daca2",
+    "rooted_md_sha256": "eaacd512d0c80eb75f8d9cfa77df599b451c7ba0a508a1aa64830cec45d7f408"
+  },
+  {
+    "repository": "zingolabs/zingolib",
+    "path": "Cargo.lock",
+    "root": "zingolib",
+    "before": {
+      "commit": "3a1e50e699de0f5b5ce720b203c4747596959dbd",
+      "sha256": "9f30df2d6bb5497ef015f838d37ac57c8599f11621b6a70b11d12ee987408aea"
+    },
+    "after": {
+      "commit": "7e1d66752c4f37bf512ab2b9e87baa5558f23024",
+      "sha256": "b74413ba9a07be273ef4c17255f6abcb9d628414c731c86e173b6cbd54cd0d93"
+    },
+    "report_sha256": "b7f574b25dd619c31ea0fbce2203aba0c86f8c7c55ba3dc333c93dcb7e08a848",
+    "rooted_json_sha256": "3ba3ab264ff080fec8facfbe4a0167ad13955958a18ff65a5d0e1fe7982101c9",
+    "rooted_md_sha256": "47f605194cf69ab917261b75e0ea01c9dd89395c97fa211b2f7108f9fc7cdf28"
+  },
+  {
+    "repository": "zingolabs/zingolib",
+    "path": "Cargo.lock",
+    "root": "zingolib",
+    "before": {
+      "commit": "c7b0e2f1da2ae47141983dbe815b12fdccb30ab4",
+      "sha256": "0e220aa7b3cdf49d08a32eb504822249e831cb0e72fb92a58a04d2e756de644f"
+    },
+    "after": {
+      "commit": "45c9c3d1dbe8149a440b147899d6fb0bc4a8ba6c",
+      "sha256": "9f30df2d6bb5497ef015f838d37ac57c8599f11621b6a70b11d12ee987408aea"
+    },
+    "report_sha256": "7e83f035305545db08bbcc44cf79ccb5eaa6a90e839085fb23282e54f02f405a",
+    "rooted_json_sha256": "b610b5dc7d16cd5bb7b9c8ad7aafa3b9e36cff1f4623f4d55bf47f7e0f310cec",
+    "rooted_md_sha256": "b391ea5622748e0a6b500d08c296fc67628755b7eea568856b2501018488518d"
+  }
+]
