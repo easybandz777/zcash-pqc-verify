@@ -20,6 +20,7 @@ use uuid::Uuid;
 
 mod graph;
 pub mod hygiene;
+pub mod lock_review;
 
 const ROOT: &str = "workspace";
 
@@ -39,7 +40,6 @@ struct CrateRule {
     primitive_family: &'static str,
     quantum_risk: QuantumRisk,
     zcash_role: &'static str,
-    migration_note: &'static str,
 }
 
 const ZCASH_CRYPTO_RULES: &[CrateRule] = &[
@@ -48,301 +48,258 @@ const ZCASH_CRYPTO_RULES: &[CrateRule] = &[
         primitive_family: "ECDSA / secp256k1",
         quantum_risk: QuantumRisk::ShorBroken,
         zcash_role: "Legacy transparent signatures",
-        migration_note: "Migrate transparent authorization paths to ZIP 273/274 Bonsai hash-based signatures.",
     },
     CrateRule {
         crate_name: "secp256k1-sys",
         primitive_family: "libsecp256k1 C FFI bindings",
         quantum_risk: QuantumRisk::ShorBroken,
         zcash_role: "Underlying C backend for legacy transparent ECDSA",
-        migration_note: "Audit FFI boundary and isolate from NU8 PQ transparent pool (`PoolType::ZIP273_TRANSPARENT`).",
     },
     CrateRule {
         crate_name: "bip32",
         primitive_family: "secp256k1 HD key derivation",
         quantum_risk: QuantumRisk::ShorBroken,
         zcash_role: "Transparent hierarchical key derivation",
-        migration_note: "Isolate classical transparent derivation from NU8/NU9 post-quantum key trees.",
     },
     CrateRule {
         crate_name: "ed25519",
         primitive_family: "Ed25519 signature traits",
         quantum_risk: QuantumRisk::ShorBroken,
         zcash_role: "Classical Ed25519 interface layer",
-        migration_note: "Track classical signature usage alongside post-quantum transitions.",
     },
     CrateRule {
         crate_name: "ed25519-dalek",
         primitive_family: "Ed25519 (Curve25519)",
         quantum_risk: QuantumRisk::ShorBroken,
         zcash_role: "Classical Ed25519 signing/verification (Tor / transport / auxiliary)",
-        migration_note: "Audit non-consensus transport and auxiliary key usage for harvest-now-decrypt-later exposure.",
     },
     CrateRule {
         crate_name: "ed25519-zebra",
         primitive_family: "Ed25519 (Zcash consensus variant)",
         quantum_risk: QuantumRisk::ShorBroken,
         zcash_role: "Zebra consensus signature verification (JoinSplit / network)",
-        migration_note: "Track legacy pool freeze boundaries (ZIP 2006) and post-quantum transition gates.",
     },
     CrateRule {
         crate_name: "bls12_381",
         primitive_family: "Pairing-friendly elliptic curve (BLS12-381)",
         quantum_risk: QuantumRisk::ShorBroken,
         zcash_role: "Sapling Groth16 proving/verification curve",
-        migration_note: "Subject to quantum recoverability controls (ZIP 2005 Ironwood) and shielded pool migration.",
     },
     CrateRule {
         crate_name: "jubjub",
         primitive_family: "Twisted Edwards curve over BLS12-381 scalar field",
         quantum_risk: QuantumRisk::ShorBroken,
         zcash_role: "Sapling spend/output keys and note key agreement",
-        migration_note: "Target for NU9 post-quantum shielded note encryption and pool migration.",
     },
     CrateRule {
         crate_name: "redjubjub",
         primitive_family: "Randomized Schnorr over Jubjub",
         quantum_risk: QuantumRisk::ShorBroken,
         zcash_role: "Sapling spend authorization and binding signatures",
-        migration_note: "Track alongside Sapling legacy deprecation and ZIP 2005/2006 guardrails.",
     },
     CrateRule {
         crate_name: "reddsa",
         primitive_family: "Randomized Schnorr over Jubjub / Pallas",
         quantum_risk: QuantumRisk::ShorBroken,
         zcash_role: "Sapling and Orchard spend authorization signatures",
-        migration_note: "Requires PQ authorization roadmap beyond classical discrete-log signatures.",
     },
     CrateRule {
         crate_name: "pasta_curves",
         primitive_family: "Pallas / Vesta cycle of curves",
         quantum_risk: QuantumRisk::ShorBroken,
         zcash_role: "Orchard Halo 2 arithmetic and RedPallas signatures",
-        migration_note: "Coordinate with ZIP 2005 Ironwood recoverability and future PQ proof systems.",
     },
     CrateRule {
         crate_name: "bellman",
         primitive_family: "Groth16 zk-SNARK over BLS12-381",
         quantum_risk: QuantumRisk::ShorBroken,
         zcash_role: "Sapling proof generation and verification",
-        migration_note: "Maintain strict regression testing while transitioning away from Sapling.",
     },
     CrateRule {
         crate_name: "groth16",
         primitive_family: "Groth16 zk-SNARK verifier",
         quantum_risk: QuantumRisk::ShorBroken,
         zcash_role: "Sapling consensus proof verification",
-        migration_note: "Track under quantum recoverability and pool freeze policies.",
     },
     CrateRule {
         crate_name: "halo2_proofs",
         primitive_family: "Halo 2 IPA zk-SNARK over Pasta curves",
         quantum_risk: QuantumRisk::ShorBroken,
         zcash_role: "Orchard / Ironwood zero-knowledge circuit proofs",
-        migration_note: "Discrete-log IPA soundness relies on Pasta; track alongside ZIP 2005 Ironwood.",
     },
     CrateRule {
         crate_name: "halo2_gadgets",
         primitive_family: "Halo 2 circuit gadgets (Sinsemilla / Poseidon / ECC)",
         quantum_risk: QuantumRisk::ShorBroken,
         zcash_role: "Orchard circuit arithmetic primitives",
-        migration_note: "Pin circuit gadget versions tightly across librustzcash and Zebra.",
     },
     CrateRule {
         crate_name: "halo2_poseidon",
         primitive_family: "Poseidon algebraic hash over Pasta",
         quantum_risk: QuantumRisk::GroverHalved,
-        zcash_role: "Orchard note commitment & Merkle hash inside Halo 2",
-        migration_note: "Hash-based algebraic primitive; verify parameter alignment across implementations.",
+        zcash_role: "Nullifier derivation",
     },
     CrateRule {
         crate_name: "orchard",
-        primitive_family: "Orchard shielded protocol (Halo 2 + Sinsemilla + Ironwood)",
-        quantum_risk: QuantumRisk::HybridOrPqTransition,
-        zcash_role: "Orchard shielded pool & ZIP 2005/2006 Ironwood hooks",
-        migration_note: "Verify Ironwood quantum recoverability & Orchard transfer restriction invariants.",
+        primitive_family: "Orchard shielded protocol (Halo 2 + Sinsemilla + Pasta)",
+        quantum_risk: QuantumRisk::ShorBroken,
+        zcash_role: "Orchard shielded pool (discrete-log dependent)",
     },
     CrateRule {
         crate_name: "sapling-crypto",
-        primitive_family: "Sapling shielded protocol",
-        quantum_risk: QuantumRisk::HybridOrPqTransition,
-        zcash_role: "Sapling note commitments, encryption & spending",
-        migration_note: "Audit pool migration boundaries and negative ciphertext framing tests.",
+        primitive_family: "Sapling shielded protocol (Groth16 + Jubjub)",
+        quantum_risk: QuantumRisk::ShorBroken,
+        zcash_role: "Sapling note commitments, encryption & spending (discrete-log dependent)",
     },
     CrateRule {
         crate_name: "zcash_transparent",
         primitive_family: "Transparent + NU8 ZIP 273/274 PQ transparent pool",
         quantum_risk: QuantumRisk::HybridOrPqTransition,
         zcash_role: "Legacy transparent & Bonsai post-quantum transparent inputs/outputs",
-        migration_note: "High-priority target for ZIP 273/274 Bonsai negative-corpus and zeroize checks.",
     },
     CrateRule {
         crate_name: "zcash_address",
         primitive_family: "Unified Address (ZIP 316) + DataTypecode::PqP2sh (0x04)",
         quantum_risk: QuantumRisk::HybridOrPqTransition,
         zcash_role: "Address encoding/decoding including 33-byte ZIP 273 PqP2shReceiver",
-        migration_note: "Test exact 33-byte PqP2sh framing, PqScheme::BONSAI (0x01), and canonical varints.",
     },
     CrateRule {
         crate_name: "zcash_primitives",
         primitive_family: "Zcash transaction parsing, sighash & consensus framing",
         quantum_risk: QuantumRisk::HybridOrPqTransition,
-        zcash_role: "Core transaction encoding/decoding across NU8/NU9",
-        migration_note: "Audit round-trip parsing and malformed length/domain-tag rejection classes.",
+        zcash_role: "Core transaction encoding/decoding",
     },
     CrateRule {
         crate_name: "zcash_note_encryption",
         primitive_family: "Shielded note key agreement & AEAD framing",
-        quantum_risk: QuantumRisk::HybridOrPqTransition,
-        zcash_role: "Trial decryption and note ciphertext framing (NU9 hybrid KEM target)",
-        migration_note: "Verify domain separation and negative boundary mutations before NU9 KEM rollout.",
+        quantum_risk: QuantumRisk::ShorBroken,
+        zcash_role: "Trial decryption and shielded note key agreement (discrete-log dependent)",
     },
     CrateRule {
         crate_name: "zcash_keys",
         primitive_family: "Unified spending/viewing & Bonsai key management",
         quantum_risk: QuantumRisk::HybridOrPqTransition,
         zcash_role: "Key derivation, encoding, and sensitive key material lifecycle",
-        migration_note: "Verify ZeroizeOnDrop and constant-time comparison across all secret key structs.",
     },
     CrateRule {
         crate_name: "zcash_proofs",
         primitive_family: "Zcash proving/verifying parameter wrapper",
-        quantum_risk: QuantumRisk::HybridOrPqTransition,
-        zcash_role: "Sapling/Orchard proving interface",
-        migration_note: "Keep versions aligned between wallet SDKs and consensus nodes.",
+        quantum_risk: QuantumRisk::ShorBroken,
+        zcash_role: "Sapling/Orchard proving interface (discrete-log dependent)",
     },
     CrateRule {
         crate_name: "zcash_protocol",
         primitive_family: "Protocol constants, PoolType::ZIP273_TRANSPARENT & consensus params",
         quantum_risk: QuantumRisk::HybridOrPqTransition,
         zcash_role: "Shared consensus branch IDs, V7 versions, and pool type boundaries",
-        migration_note: "Critical consensus-alignment crate between librustzcash and Zebra.",
     },
     CrateRule {
         crate_name: "zcash_script",
         primitive_family: "Transparent script & PQ script body interpreter",
         quantum_risk: QuantumRisk::HybridOrPqTransition,
         zcash_role: "Transparent / ZIP 273 script verification",
-        migration_note: "Coordinate with existing zcash_script fuzzers; track PQ script opcodes.",
     },
     CrateRule {
         crate_name: "zcash_pool_migration",
         primitive_family: "Cross-pool shielded/PQ migration orchestration",
         quantum_risk: QuantumRisk::HybridOrPqTransition,
         zcash_role: "Pool migration signature checks and state transitions",
-        migration_note: "Validate signature-only trust boundaries during migration flows.",
     },
     CrateRule {
         crate_name: "pczt",
         primitive_family: "Partially Constructed Zcash Transactions v3 (ZIP 374 / ZIP 48)",
         quantum_risk: QuantumRisk::HybridOrPqTransition,
-        zcash_role: "Hardware-wallet / multi-party V7 PQ transparent & shielded signing",
-        migration_note: "Track Postcard canonicality separately from ZIP 48 threshold checks.",
+        zcash_role: "Multi-party V7 PQ transparent & shielded transaction construction",
     },
     CrateRule {
         crate_name: "blake2",
         primitive_family: "BLAKE2 hash family (RustCrypto)",
         quantum_risk: QuantumRisk::GroverHalved,
         zcash_role: "General cryptographic hashing",
-        migration_note: "Check digest width and intended use at each call site.",
     },
     CrateRule {
         crate_name: "blake2b_simd",
         primitive_family: "BLAKE2b-512 / 256 SIMD hash",
         quantum_risk: QuantumRisk::GroverHalved,
         zcash_role: "Sighash, key derivation, and Bonsai hash-based foundations",
-        migration_note: "Confirm which digest size each caller uses and distinguish collision from preimage requirements.",
     },
     CrateRule {
         crate_name: "blake2s_simd",
         primitive_family: "BLAKE2s-256 SIMD hash",
         quantum_risk: QuantumRisk::GroverHalved,
-        zcash_role: "Sapling/Orchard PRF, CRH, and commitment hashing",
-        migration_note: "Retains 128-bit post-quantum preimage margin under Grover's algorithm.",
+        zcash_role: "Sapling PRF and CRH hashing",
     },
     CrateRule {
         crate_name: "blake3",
         primitive_family: "BLAKE3-256 hash",
         quantum_risk: QuantumRisk::GroverHalved,
         zcash_role: "Fast cryptographic hashing / tree commitments",
-        migration_note: "128-bit PQ preimage margin under Grover.",
     },
     CrateRule {
         crate_name: "sha2",
         primitive_family: "SHA-256 / SHA-512 (FIPS 180-4)",
         quantum_risk: QuantumRisk::GroverHalved,
         zcash_role: "Block/tx hashing, BIP32, and ZIP 273/274 commitments",
-        migration_note: "Monitor lockfile for duplicate major versions (`0.10.x` vs `0.11.x`).",
     },
     CrateRule {
         crate_name: "sha3",
         primitive_family: "SHA-3 / Keccak (FIPS 202)",
         quantum_risk: QuantumRisk::GroverHalved,
         zcash_role: "Auxiliary / EIP-681 / hash-based cryptography",
-        migration_note: "Monitor lockfile for duplicate major versions (`0.10.x` vs `0.12.x`).",
     },
     CrateRule {
         crate_name: "ripemd",
         primitive_family: "RIPEMD-160 legacy hash",
         quantum_risk: QuantumRisk::GroverHalved,
         zcash_role: "Legacy transparent P2PKH address hashing",
-        migration_note: "80-bit PQ preimage margin; monitor duplicate `0.1.x` vs `0.2.x` in lockfiles.",
     },
     CrateRule {
         crate_name: "aes",
         primitive_family: "AES block cipher",
         quantum_risk: QuantumRisk::GroverHalved,
         zcash_role: "Symmetric encryption / transport / FPE",
-        migration_note: "Ensure 256-bit keys where post-quantum confidentiality is required.",
     },
     CrateRule {
         crate_name: "chacha20",
         primitive_family: "ChaCha20 stream cipher",
         quantum_risk: QuantumRisk::GroverHalved,
         zcash_role: "Stream cipher / RNG / AEAD base",
-        migration_note: "256-bit key retains 128-bit PQ margin under Grover.",
     },
     CrateRule {
         crate_name: "chacha20poly1305",
         primitive_family: "ChaCha20-Poly1305 AEAD",
         quantum_risk: QuantumRisk::GroverHalved,
         zcash_role: "Shielded note symmetric encryption",
-        migration_note: "256-bit symmetric key retains 128-bit post-quantum confidentiality under Grover.",
     },
     CrateRule {
         crate_name: "equihash",
         primitive_family: "Equihash Proof-of-Work verifier",
         quantum_risk: QuantumRisk::GroverHalved,
         zcash_role: "Block header PoW verification",
-        migration_note: "Verify parser bounds on untrusted Equihash solution byte lengths.",
     },
     CrateRule {
         crate_name: "f4jumble",
         primitive_family: "4-round Feistel unkeyed permutation (ZIP 316)",
         quantum_risk: QuantumRisk::GroverHalved,
         zcash_role: "Unified address encoding",
-        migration_note: "Verify minimum/maximum length rejection boundaries.",
     },
     CrateRule {
         crate_name: "zeroize",
         primitive_family: "Memory zeroization hygiene",
         quantum_risk: QuantumRisk::HygienePrimitive,
         zcash_role: "Clearing secret key material from memory on drop",
-        migration_note: "Confirm uniform version & ZeroizeOnDrop coverage across PQ/shielded key structs.",
     },
     CrateRule {
         crate_name: "zeroize_derive",
         primitive_family: "Zeroize / ZeroizeOnDrop proc-macro",
         quantum_risk: QuantumRisk::HygienePrimitive,
         zcash_role: "Derive macro enforcing drop-time secret zeroization",
-        migration_note: "Audit Bonsai/PQ key types for `#[derive(ZeroizeOnDrop)]`.",
     },
     CrateRule {
         crate_name: "subtle",
         primitive_family: "Constant-time comparison and conditional selection",
         quantum_risk: QuantumRisk::HygienePrimitive,
         zcash_role: "Timing side-channel mitigation",
-        migration_note: "Audit secret-dependent equality checks in verification and decryption paths.",
     },
 ];
 
@@ -420,6 +377,7 @@ impl CrateRule {
             }
             "redjubjub" | "reddsa" => ("signature", None, None, Some(0)),
             "bip32" => ("kdf", None, None, Some(0)),
+            "orchard" | "sapling-crypto" | "zcash_note_encryption" | "zcash_proofs" => return None,
             _ if self.quantum_risk == QuantumRisk::ShorBroken => ("other", None, None, Some(0)),
             "equihash" | "f4jumble" => ("other", None, None, None),
             _ => return None,
@@ -467,7 +425,6 @@ impl CdxComponent {
                 CdxProperty::new("primitive_family", r.primitive_family),
                 CdxProperty::new("quantum_risk", risk),
                 CdxProperty::new("role", r.zcash_role),
-                CdxProperty::new("migration_note", r.migration_note),
             ];
         }
         Self {
@@ -795,10 +752,10 @@ pub fn diff_cboms(left: &CycloneDxCbom, right: &CycloneDxCbom) -> CbomDiffReport
     }
 }
 
-/// Render a reviewer-ready Markdown cross-implementation CBOM drift report.
+/// Render a reviewer-ready Markdown lockfile comparison report.
 pub fn render_diff_markdown(diff: &CbomDiffReport, corpus_sha: &str) -> String {
     let mut md = String::new();
-    md.push_str("# Zcash Cross-Implementation Cryptographic Drift Report (CycloneDX 1.6 CBOM)\n\n");
+    md.push_str("# Lockfile version differences for selected crates (CycloneDX 1.6 CBOM)\n\n");
     md.push_str(&format!(
         "Compared `{}@{}` with `{}@{}`. Among shared classified crates, **{}** have identical version sets and **{}** differ.\n\nThe pinned corpus has SHA-256 `{}`.\n\n",
         diff.left_repo,
@@ -810,7 +767,7 @@ pub fn render_diff_markdown(diff: &CbomDiffReport, corpus_sha: &str) -> String {
         corpus_sha,
     ));
 
-    md.push_str("## 1. Cross-Implementation Cryptographic Version Drift\n\n");
+    md.push_str("## 1. Lockfile version differences for selected crates\n\n");
     md.push_str(&format!(
         "| Crate | `{}@{}` | `{}@{}` |\n|---|---|---|\n",
         diff.left_repo, diff.left_commit, diff.right_repo, diff.right_commit

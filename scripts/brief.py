@@ -61,8 +61,8 @@ def render_brief(dest, evidence):
     text(
         42,
         187,
-        f"All {counts['wire']} wire cases matched the expected behavior at librustzcash {left['commit']}. "
-        f"{counts['offline']} local model cases also passed.",
+        f"All {counts['wire']} wire cases matched at librustzcash {left['commit'][:10]}. "
+        f"{counts['offline']} local model cases are separate.",
         10,
     )
     text(
@@ -73,19 +73,19 @@ def render_brief(dest, evidence):
     )
     rows = [
         (
-            "Parser rejection",
+            "Container decode",
             counts["parse"],
             "Receiver length, F4Jumble, padding, duplicates and PCZT canonicality",
         ),
         (
-            "ZIP 48 body check",
+            "ZIP 48 key count",
             counts["threshold"],
-            "PCZT parses. The upstream threshold check rejects 1 and 21 keys.",
+            "PCZT parses. The upstream key-count check rejects n=1 and n=21.",
         ),
         (
             "Local payment rule",
             counts["policy"],
-            "Both address decoders preserve scheme bytes 0 and 2. Local policy rejects them.",
+            "zcash_address entry points preserve scheme 0 and 2. Local policy rejects them.",
         ),
     ]
     for i, (label, number, note) in enumerate(rows):
@@ -119,7 +119,7 @@ def render_brief(dest, evidence):
         text(x, 404, label, 8, bold, muted)
     for i, graph in enumerate((left, right)):
         y = 426 + 21 * i
-        text(51, y, graph["name"] + " @ " + graph["commit"], 10, mono)
+        text(51, y, graph["name"] + " @ " + graph["commit"][:10], 10, mono)
         text(251, y, f"{graph['packages']:,}", 10, bold)
         text(334, y, f"{graph['edges']:,}", 10, bold)
         text(405, y, ", ".join(graph["duplicates"]), 10, mono)

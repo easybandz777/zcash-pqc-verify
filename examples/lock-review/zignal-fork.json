@@ -1,0 +1,79 @@
+{
+  "changed_paths": 16,
+  "commits_after_base": [
+    "4eaba9811bdf9e67b16b562138d020e3cee18dd9",
+    "06a514f3b1d06b3658e2d9eff9d2bf2b3e49d710",
+    "d2068319472a4f7f1407932fd9bfed2a06f1ab39",
+    "3ac18fdb130cc86ee57b670d55ee57d7dcb0f46f"
+  ],
+  "compare": "https://github.com/Zkignal/librustzcash/compare/9a3ffd33a8cd05be03d3fddceeeb571cb3208b61...3ac18fdb130cc86ee57b670d55ee57d7dcb0f46f",
+  "files_outside_moved_packages": [
+    {
+      "file": "ZIGNAL-NOTICE.md",
+      "package": null
+    },
+    {
+      "file": "zcash_pool_migration_memory/src/lib.rs",
+      "package": "zcash_pool_migration_memory 0.1.0"
+    }
+  ],
+  "files_under_moved_packages": {
+    "pczt 0.10.0": [
+      "pczt/src/roles/creator/mod.rs",
+      "pczt/src/roles/updater/mod.rs",
+      "pczt/tests/end_to_end.rs"
+    ],
+    "zcash_client_backend 0.25.0": [
+      "zcash_client_backend/src/data_api/testing.rs"
+    ],
+    "zcash_client_sqlite 0.23.0": [
+      "zcash_client_sqlite/src/wallet/common.rs",
+      "zcash_client_sqlite/src/wallet/init/migrations/ironwood_shardtree.rs",
+      "zcash_client_sqlite/src/zewif.rs"
+    ],
+    "zcash_pool_migration 0.2.0": [
+      "zcash_pool_migration/src/engine.rs"
+    ],
+    "zcash_primitives 0.31.0": [
+      "zcash_primitives/src/transaction/builder.rs",
+      "zcash_primitives/src/transaction/mod.rs"
+    ],
+    "zcash_protocol 0.11.0": [
+      "components/zcash_protocol/CHANGELOG.md",
+      "components/zcash_protocol/src/consensus.rs",
+      "components/zcash_protocol/src/consensus/spacing_tests.rs",
+      "components/zcash_protocol/src/local_consensus.rs"
+    ]
+  },
+  "local_packages": [
+    "libzcashlc 3.0.0-zignal.1"
+  ],
+  "matching_registry_checksums": 629,
+  "moved_git_packages": 14,
+  "no_file_edit_or_direct_edge_to_edited_package": [
+    "equihash 0.3.0",
+    "f4jumble 0.1.2",
+    "zcash_encoding 0.5.0"
+  ],
+  "no_file_edit_with_direct_edge_to_edited_package": {
+    "zcash_address 0.14.0": [
+      "zcash_protocol 0.11.0"
+    ],
+    "zcash_keys 0.17.0": [
+      "zcash_protocol 0.11.0"
+    ],
+    "zcash_proofs 0.31.0": [
+      "zcash_primitives 0.31.0"
+    ],
+    "zcash_transparent 0.11.0": [
+      "zcash_protocol 0.11.0"
+    ],
+    "zip321 0.10.0": [
+      "zcash_protocol 0.11.0"
+    ]
+  },
+  "wallet_lock_sha256": [
+    "6935ec3dbad5720de5a5b5e1ca37111149e28ef5a23da59f69a84a8dd92705d1",
+    "ef41ceeca1913f8cbaf06c0da564b633ef5c7f9cb2be63dd6e16a5343bfc6f75"
+  ]
+}

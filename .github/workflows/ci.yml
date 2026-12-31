@@ -17,13 +17,13 @@ jobs:
   verify:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
           components: rustfmt, clippy
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: "3.13"
 
@@ -35,16 +35,49 @@ jobs:
       - name: Test the workspace and replay the pinned corpus
         run: |
           cargo test --locked --workspace
-          cargo run --offline --locked -p zcash-pqc-kat -- replay corpus/negative/manifest.json
+          cargo run --offline --locked -p zcash-pqc-kat -- replay corpus/model/manifest.json
           cargo run --locked -p zcash-pqc-kat-upstream -- replay corpus/negative/manifest.json
 
       - name: Validate CycloneDX 1.6, check every edge and diff generated reports
         run: |
           python3 -m pip install -r scripts/requirements.txt
           python3 scripts/reports.py
-          git diff --exit-code -- Cargo.lock corpus/negative/manifest.json reports output/pdf
+          git diff --exit-code -- Cargo.lock corpus/negative/manifest.json corpus/model/manifest.json reports output/pdf
 
       - name: Type-check staged templates without running fuzz jobs
         run: |
           cargo fmt --manifest-path fuzz-templates/Cargo.toml -- --check
           cargo check --locked --manifest-path fuzz-templates/Cargo.toml --bins
+
+  lock-review:
+    name: Lockfile replay (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            arch: x86_64
+          - runner: ubuntu-24.04-arm
+            arch: aarch64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.13"
+      - name: Confirm architecture and build the CLI
+        run: |
+          test "$(uname -m)" = "${{ matrix.arch }}"
+          rustc -Vv
+          cargo build --locked -p zcash-cbom
+          cargo test --offline --locked -p zcash-cbom
+      - name: Compare pinned lockfiles and verify report hashes
+        run: |
+          python3 scripts/replay_locks.py | tee -a "$GITHUB_STEP_SUMMARY"
+          python3 scripts/review_zignal.py --check-cli | tee -a "$GITHUB_STEP_SUMMARY"
+          python3 scripts/review_zignal.py --offline
+        shell: bash

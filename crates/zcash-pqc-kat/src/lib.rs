@@ -12,9 +12,9 @@ use std::path::Path;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
-pub const MANIFEST_SCHEMA: &str = "zcash.pqc.negative_corpus/2";
-/// The only revision supported by this corpus.
-pub const PIN: &str = "8b64dad157";
+pub const MANIFEST_SCHEMA: &str = "zcash.pqc.negative_corpus/3";
+/// The only revision supported by this corpus (full 40-char Git SHA).
+pub const PIN: &str = "8b64dad157d4119c081f944128f9b2882e03abbf";
 
 /// Exact Unified Address data typecode for `DataTypecode::PqP2sh` (`unified.rs:157`).
 pub const TYPECODE_PQ_P2SH: u8 = 0x04;
@@ -23,12 +23,13 @@ pub const PQ_P2SH_RECEIVER_LEN: usize = 33;
 /// Exact scheme identifier for `PqScheme::BONSAI` (`pq.rs:34`, ZIP 274).
 pub const PQ_SCHEME_BONSAI: u8 = 0x01;
 
-/// Distinguishes syntactic framing rejections from consensus/cryptographic verification failures.
+/// Distinguishes container decoding rejections from body parsing and local payment-policy checks.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum RejectionClass {
-    ParseError,
-    VerificationOrConsensusError,
+    ContainerDecodeError,
+    BodyParseError,
+    LocalPolicyError,
 }
 
 /// Upstream `librustzcash` component & specification exercised by a negative vector.
@@ -50,13 +51,14 @@ pub enum TargetComponent {
 pub struct NegativeVector {
     pub vector_id: String,
     pub target_component: TargetComponent,
-    pub upstream_reference: String,
+    pub upstream_reference: Option<String>,
     pub mutation_class: String,
     pub description: String,
     pub input_hex: String,
     pub sha256: String,
     pub expected_rejection_class: RejectionClass,
-    pub expected_upstream_error_pattern: String,
+    pub upstream_result: Option<String>,
+    pub local_policy_result: Option<String>,
     pub upstream_commit: String,
     pub reproducer_cmd: String,
 }
@@ -137,28 +139,28 @@ pub fn encode_valid_ua_pq_p2sh_tlv(scheme: u8, commitment: [u8; 32]) -> Vec<u8> 
     out
 }
 
-/// Validate a ZIP 273 `PqP2sh` TLV item under NU8 height rules (`unified.rs` + `pq.rs`).
+/// Validate a ZIP 273 `PqP2sh` TLV item under local NU8 payment rules (`unified.rs` + `pq.rs`).
 pub fn validate_ua_pq_p2sh_tlv(bytes: &[u8]) -> Result<(), (RejectionClass, String)> {
     let mut pos = 0usize;
     let typecode = read_canonical_compact_size(bytes, &mut pos)
-        .map_err(|e| (RejectionClass::ParseError, e))?;
+        .map_err(|e| (RejectionClass::ContainerDecodeError, e))?;
     if typecode != TYPECODE_PQ_P2SH as usize {
         return Err((
-            RejectionClass::ParseError,
+            RejectionClass::ContainerDecodeError,
             format!("unexpected DataTypecode 0x{typecode:02x} (expected PqP2sh 0x04)"),
         ));
     }
     let item_len = read_canonical_compact_size(bytes, &mut pos)
-        .map_err(|e| (RejectionClass::ParseError, e))?;
+        .map_err(|e| (RejectionClass::ContainerDecodeError, e))?;
     if item_len != PQ_P2SH_RECEIVER_LEN {
         return Err((
-            RejectionClass::ParseError,
+            RejectionClass::ContainerDecodeError,
             format!("invalid PqP2shReceiver length {item_len} (expected {PQ_P2SH_RECEIVER_LEN})"),
         ));
     }
     if bytes.len() < pos + item_len {
         return Err((
-            RejectionClass::ParseError,
+            RejectionClass::ContainerDecodeError,
             format!(
                 "truncated PqP2shReceiver payload: have {}, need {}",
                 bytes.len().saturating_sub(pos),
@@ -168,7 +170,7 @@ pub fn validate_ua_pq_p2sh_tlv(bytes: &[u8]) -> Result<(), (RejectionClass, Stri
     }
     if bytes.len() > pos + item_len {
         return Err((
-            RejectionClass::ParseError,
+            RejectionClass::ContainerDecodeError,
             format!(
                 "trailing bytes after PqP2shReceiver TLV ({} extra)",
                 bytes.len() - (pos + item_len)
@@ -176,13 +178,12 @@ pub fn validate_ua_pq_p2sh_tlv(bytes: &[u8]) -> Result<(), (RejectionClass, Stri
         ));
     }
 
-    // Per `pq.rs`, any scheme byte parses syntactically, while undefined schemes at NU8 height
-    // make the paying transaction invalid (consensus/verification rejection, not parse error).
+    // Per `pq.rs`, any scheme byte parses syntactically; local payment policy rejects undefined schemes.
     let scheme = bytes[pos];
     if scheme != PQ_SCHEME_BONSAI {
         return Err((
-            RejectionClass::VerificationOrConsensusError,
-            format!("undefined PqScheme 0x{scheme:02x} at NU8 height (only PqScheme::BONSAI = 0x01 defined)"),
+            RejectionClass::LocalPolicyError,
+            format!("undefined PqScheme 0x{scheme:02x} under local NU8 payment policy (only PqScheme::BONSAI = 0x01 defined)"),
         ));
     }
     Ok(())
@@ -225,20 +226,20 @@ pub fn encode_valid_pczt_v3_pq_map(threshold_m: u8, total_keys_n: u8) -> Vec<u8>
 pub fn validate_pczt_v3_pq_map(bytes: &[u8]) -> Result<(), (RejectionClass, String)> {
     if bytes.len() < 9 || &bytes[0..4] != b"PCZT" {
         return Err((
-            RejectionClass::ParseError,
+            RejectionClass::ContainerDecodeError,
             "missing PCZT magic header".to_string(),
         ));
     }
     let ver = u32::from_le_bytes([bytes[4], bytes[5], bytes[6], bytes[7]]);
     if ver != 3 {
         return Err((
-            RejectionClass::ParseError,
+            RejectionClass::ContainerDecodeError,
             format!("unexpected PCZT version {ver} (expected v3)"),
         ));
     }
     let mut pos = 8usize;
     let count = read_canonical_compact_size(bytes, &mut pos)
-        .map_err(|e| (RejectionClass::ParseError, e))?;
+        .map_err(|e| (RejectionClass::ContainerDecodeError, e))?;
 
     let mut prev_key: Option<u8> = None;
     let mut threshold: Option<(u8, u8)> = None;
@@ -247,7 +248,7 @@ pub fn validate_pczt_v3_pq_map(bytes: &[u8]) -> Result<(), (RejectionClass, Stri
     for _ in 0..count {
         if pos >= bytes.len() {
             return Err((
-                RejectionClass::ParseError,
+                RejectionClass::ContainerDecodeError,
                 "truncated PCZT map key".to_string(),
             ));
         }
@@ -256,24 +257,24 @@ pub fn validate_pczt_v3_pq_map(bytes: &[u8]) -> Result<(), (RejectionClass, Stri
         if let Some(pk) = prev_key {
             if key == pk {
                 return Err((
-                    RejectionClass::ParseError,
-                    format!("duplicate map key 0x{key:02x} (rejected per pczt/src/v3.rs)"),
+                    RejectionClass::ContainerDecodeError,
+                    format!("local model: duplicate map key 0x{key:02x}"),
                 ));
             }
             if key < pk {
                 return Err((
-                    RejectionClass::ParseError,
-                    format!("out-of-order map key 0x{key:02x} after 0x{pk:02x} (rejected per pczt/src/v3.rs)"),
+                    RejectionClass::ContainerDecodeError,
+                    format!("local model: out-of-order map key 0x{key:02x} after 0x{pk:02x}"),
                 ));
             }
         }
         prev_key = Some(key);
 
         let vlen = read_canonical_compact_size(bytes, &mut pos)
-            .map_err(|e| (RejectionClass::ParseError, e))?;
+            .map_err(|e| (RejectionClass::ContainerDecodeError, e))?;
         if pos + vlen > bytes.len() {
             return Err((
-                RejectionClass::ParseError,
+                RejectionClass::ContainerDecodeError,
                 "truncated PCZT map value".to_string(),
             ));
         }
@@ -284,7 +285,7 @@ pub fn validate_pczt_v3_pq_map(bytes: &[u8]) -> Result<(), (RejectionClass, Stri
             0x01 => {
                 if val.len() != 2 {
                     return Err((
-                        RejectionClass::ParseError,
+                        RejectionClass::ContainerDecodeError,
                         "threshold entry must be 2 bytes".to_string(),
                     ));
                 }
@@ -293,16 +294,16 @@ pub fn validate_pczt_v3_pq_map(bytes: &[u8]) -> Result<(), (RejectionClass, Stri
             0x02 => {
                 if val == [0x00] {
                     return Err((
-                        RejectionClass::ParseError,
-                        "empty optional bundle present instead of absent (rejected per pczt/src/v3.rs)".to_string(),
+                        RejectionClass::ContainerDecodeError,
+                        "local model: empty optional bundle present instead of absent".to_string(),
                     ));
                 }
             }
             0x03 => {
                 if val.len() != 8 {
                     return Err((
-                        RejectionClass::ParseError,
-                        "signature tag must be 8 bytes".to_string(),
+                        RejectionClass::ContainerDecodeError,
+                        "local model tag must be 8 bytes".to_string(),
                     ));
                 }
                 let mut arr = [0u8; 8];
@@ -315,9 +316,9 @@ pub fn validate_pczt_v3_pq_map(bytes: &[u8]) -> Result<(), (RejectionClass, Stri
 
     if pos != bytes.len() {
         return Err((
-            RejectionClass::ParseError,
+            RejectionClass::ContainerDecodeError,
             format!(
-                "trailing data after PCZT v3 end ({} extra bytes)",
+                "local model: trailing data after map end ({} extra bytes)",
                 bytes.len() - pos
             ),
         ));
@@ -325,20 +326,19 @@ pub fn validate_pczt_v3_pq_map(bytes: &[u8]) -> Result<(), (RejectionClass, Stri
 
     let (m, n) = threshold.ok_or_else(|| {
         (
-            RejectionClass::ParseError,
-            "missing PQ threshold entry".to_string(),
+            RejectionClass::ContainerDecodeError,
+            "missing PQ key-count entry".to_string(),
         )
     })?;
-    // Per pczt/src/v3.rs: Spend Finalizer recognizes a ZIP 48 Rev 1 threshold body ONLY with 2..=20 keys.
     if !(2..=20).contains(&n) || m == 0 || m > n {
         return Err((
-            RejectionClass::VerificationOrConsensusError,
-            format!("PQ threshold ({m}-of-{n}) outside ZIP 48 Rev 1 range 2..=20 keys"),
+            RejectionClass::BodyParseError,
+            format!("local model: ZIP 48 key count ({m}-of-{n}) outside 2..=20"),
         ));
     }
     let tag = sig_tag.ok_or_else(|| {
         (
-            RejectionClass::VerificationOrConsensusError,
+            RejectionClass::LocalPolicyError,
             "missing model tag".to_string(),
         )
     })?;
@@ -348,7 +348,7 @@ pub fn validate_pczt_v3_pq_map(bytes: &[u8]) -> Result<(), (RejectionClass, Stri
     let expected = h.finalize();
     if tag != expected[..8] {
         return Err((
-            RejectionClass::VerificationOrConsensusError,
+            RejectionClass::LocalPolicyError,
             "local model tag mismatch".to_string(),
         ));
     }
@@ -369,40 +369,41 @@ pub fn validate_vector(
     }
 }
 
-/// Build the fifteen offline reference cases for the manifest.
+/// Build the ten offline local-model cases (kept separate from the published wire corpus).
 pub fn build_reference_manifest() -> NegativeCorpusManifest {
     let valid_ua = encode_valid_ua_pq_p2sh_tlv(PQ_SCHEME_BONSAI, [0xA5u8; 32]);
     let valid_pczt = encode_valid_pczt_v3_pq_map(2, 3);
 
     let make_vec = |id: &str,
                     target: TargetComponent,
-                    upstream_ref: &str,
                     mutation: &str,
                     desc: &str,
                     bytes: Vec<u8>,
-                    expected: RejectionClass| {
+                    expected: RejectionClass,
+                    local_result: Option<&str>| {
         let sha256 = sha256_hex(&bytes);
         let input_hex = hex::encode(&bytes);
         NegativeVector {
             vector_id: id.to_string(),
             target_component: target,
-            upstream_reference: upstream_ref.to_string(),
+            upstream_reference: None,
             mutation_class: mutation.to_string(),
             description: desc.to_string(),
             input_hex,
             sha256,
             expected_rejection_class: expected,
-            expected_upstream_error_pattern: "not_applicable:offline_model".into(),
+            upstream_result: None,
+            local_policy_result: local_result.map(String::from),
             upstream_commit: PIN.to_string(),
             reproducer_cmd: format!(
-                "cargo run --bin zcash-pqc-kat -- replay corpus/negative/manifest.json --only {id}"
+                "cargo run --offline --locked -p zcash-pqc-kat -- replay corpus/model/manifest.json --only {id}"
             ),
         }
     };
 
-    // UA PqP2sh mutations
+    // Local TLV model mutations
     let mut ua_bad_len = valid_ua.clone();
-    ua_bad_len[1] = 32; // declared 32 instead of 33
+    ua_bad_len[1] = 32;
 
     let mut ua_noncanon_len = vec![TYPECODE_PQ_P2SH, 0xFD, 0x21, 0x00, PQ_SCHEME_BONSAI];
     ua_noncanon_len.extend_from_slice(&[0xA5u8; 32]);
@@ -410,187 +411,121 @@ pub fn build_reference_manifest() -> NegativeCorpusManifest {
     let mut ua_trailing = valid_ua.clone();
     ua_trailing.push(0x00);
 
-    let mut ua_bad_typecode = valid_ua.clone();
-    ua_bad_typecode[0] = 0x05;
-
     let mut ua_scheme_zero = valid_ua.clone();
-    ua_scheme_zero[2] = 0x00; // undefined scheme 0x00
+    ua_scheme_zero[2] = 0x00;
 
     let mut ua_scheme_future = valid_ua.clone();
-    ua_scheme_future[2] = 0x02; // undefined scheme 0x02 at NU8 height
+    ua_scheme_future[2] = 0x02;
 
-    // PCZT v3 mutations (exact pczt/src/v3.rs rules)
+    // Local map model mutations (not PCZT wire encodings)
     let mut pczt_trailing = valid_pczt.clone();
     pczt_trailing.push(0x99);
 
-    // Non-canonical CompactSize for entry_count=3 (0xFD 0x03 0x00 instead of 0x03)
-    let mut pczt_noncanon_varint = Vec::new();
-    pczt_noncanon_varint.extend_from_slice(&valid_pczt[..8]);
-    pczt_noncanon_varint.extend_from_slice(&[0xFD, 0x03, 0x00]);
-    pczt_noncanon_varint.extend_from_slice(&valid_pczt[9..]);
-
-    // Duplicate map key (0x01 repeated twice)
     let mut pczt_dup_key = Vec::new();
     pczt_dup_key.extend_from_slice(b"PCZT");
     pczt_dup_key.extend_from_slice(&3u32.to_le_bytes());
     pczt_dup_key.push(2);
     pczt_dup_key.extend_from_slice(&[0x01, 2, 2, 3, 0x01, 2, 2, 3]);
 
-    // Out-of-order map keys (0x02 before 0x01)
     let mut pczt_unsorted = Vec::new();
     pczt_unsorted.extend_from_slice(b"PCZT");
     pczt_unsorted.extend_from_slice(&3u32.to_le_bytes());
     pczt_unsorted.push(2);
     pczt_unsorted.extend_from_slice(&[0x02, 1, 0x01, 0x01, 2, 2, 3]);
 
-    // Empty bundle present (key 0x02 = 0x00 instead of absent)
     let mut pczt_empty_bundle = valid_pczt.clone();
     pczt_empty_bundle[15] = 0x00;
-
-    // ZIP 48 Rev 1 threshold out of range: 1-of-1 (min is 2 keys) and 2-of-21 (max is 20 keys)
-    let pczt_thresh_1 = encode_valid_pczt_v3_pq_map(1, 1);
-    let pczt_thresh_21 = encode_valid_pczt_v3_pq_map(2, 21);
-
-    // Valid framing + valid 2-of-3 threshold, but 1-bit flip in stored PQ signature
-    let mut pczt_bad_sig = valid_pczt.clone();
-    let last = pczt_bad_sig.len() - 1;
-    pczt_bad_sig[last] ^= 0x01;
 
     let vectors = vec![
         make_vec(
             "neg-zip273-ua-001-truncated-receiver",
             TargetComponent::Zip273UaPqP2shTlv,
-            "components/zcash_address/src/kind/unified/pq.rs:PQ_P2SH_RECEIVER_LEN",
             "truncated_payload",
-            "Valid 33-byte PqP2shReceiver truncated by 1 byte (32 bytes remaining).",
+            "Local model: 33-byte PqP2shReceiver TLV truncated by 1 byte (32 bytes remaining).",
             valid_ua[..valid_ua.len() - 1].to_vec(),
-            RejectionClass::ParseError,
+            RejectionClass::ContainerDecodeError,
+            None,
         ),
         make_vec(
             "neg-zip273-ua-002-length-prefix-32",
             TargetComponent::Zip273UaPqP2shTlv,
-            "components/zcash_address/src/kind/unified/pq.rs:PQ_P2SH_RECEIVER_LEN",
             "single_byte_length_prefix",
-            "Declared CompactSize item length mutated from 33 (0x21) to 32 (0x20).",
+            "Local model: declared CompactSize item length mutated from 33 (0x21) to 32 (0x20).",
             ua_bad_len,
-            RejectionClass::ParseError,
+            RejectionClass::ContainerDecodeError,
+            None,
         ),
         make_vec(
             "neg-zip273-ua-003-noncanonical-varint",
             TargetComponent::Zip273UaPqP2shTlv,
-            "components/zcash_address/src/kind/unified.rs:DataTypecode::PqP2sh",
             "non_canonical_varint",
-            "Non-canonical 3-byte CompactSize (0xFD 0x21 0x00) used to encode length 33.",
+            "Local model: non-canonical 3-byte CompactSize (0xFD 0x21 0x00) encoding length 33.",
             ua_noncanon_len,
-            RejectionClass::ParseError,
+            RejectionClass::ContainerDecodeError,
+            None,
         ),
         make_vec(
             "neg-zip273-ua-004-trailing-byte",
             TargetComponent::Zip273UaPqP2shTlv,
-            "components/zcash_address/src/kind/unified/pq.rs:PqP2shReceiver",
             "trailing_garbage",
-            "1-byte trailing garbage appended after valid 33-byte PqP2shReceiver TLV.",
+            "Local model: 1-byte trailing garbage appended after 33-byte PqP2shReceiver TLV.",
             ua_trailing,
-            RejectionClass::ParseError,
-        ),
-        make_vec(
-            "neg-zip273-ua-005-unknown-typecode",
-            TargetComponent::Zip273UaPqP2shTlv,
-            "components/zcash_address/src/kind/unified.rs:DataTypecode",
-            "single_byte_typecode_flip",
-            "Single-bit flip mutating DataTypecode::PqP2sh (0x04) to Unknown(0x05).",
-            ua_bad_typecode,
-            RejectionClass::ParseError,
+            RejectionClass::ContainerDecodeError,
+            None,
         ),
         make_vec(
             "neg-zip273-ua-006-undefined-scheme-00",
             TargetComponent::Zip273UaPqP2shTlv,
-            "components/zcash_address/src/kind/unified/pq.rs:PqScheme::BONSAI",
             "single_byte_scheme_flip",
-            "Syntactically valid 33-byte PqP2shReceiver with undefined PqScheme(0x00) at NU8 height.",
+            "Local model: syntactically valid 33-byte TLV with undefined PqScheme(0x00).",
             ua_scheme_zero,
-            RejectionClass::VerificationOrConsensusError,
+            RejectionClass::LocalPolicyError,
+            Some("local::UndefinedScheme"),
         ),
         make_vec(
             "neg-zip273-ua-007-undefined-scheme-02",
             TargetComponent::Zip273UaPqP2shTlv,
-            "components/zcash_address/src/kind/unified/pq.rs:PqScheme::BONSAI",
             "single_byte_scheme_flip",
-            "Syntactically valid 33-byte PqP2shReceiver with undefined PqScheme(0x02) at NU8 height.",
+            "Local model: syntactically valid 33-byte TLV with undefined PqScheme(0x02).",
             ua_scheme_future,
-            RejectionClass::VerificationOrConsensusError,
+            RejectionClass::LocalPolicyError,
+            Some("local::UndefinedScheme"),
         ),
         make_vec(
             "neg-pczt-v3-001-trailing-data",
             TargetComponent::PcztV3PqThresholdMap,
-            "pczt/src/v3.rs:trailing-data-rejection",
             "trailing_garbage",
-            "Trailing byte after end of PCZT v3 encoding (must reject per pczt/src/v3.rs).",
+            "Local model: trailing byte after simplified map fixture.",
             pczt_trailing,
-            RejectionClass::ParseError,
-        ),
-        make_vec(
-            "neg-pczt-v3-002-noncanonical-varint",
-            TargetComponent::PcztV3PqThresholdMap,
-            "pczt/src/v3.rs:canonical-varint",
-            "non_canonical_varint",
-            "Non-canonical CompactSize varint (0xFD 0x03 0x00) for PCZT v3 map entry count.",
-            pczt_noncanon_varint,
-            RejectionClass::ParseError,
+            RejectionClass::ContainerDecodeError,
+            None,
         ),
         make_vec(
             "neg-pczt-v3-003-duplicate-map-key",
             TargetComponent::PcztV3PqThresholdMap,
-            "pczt/src/v3.rs:unique-map-keys",
             "duplicate_map_key",
-            "PCZT v3 map repeating key 0x01 twice (must reject per pczt/src/v3.rs).",
+            "Local model: simplified map repeating key 0x01 twice.",
             pczt_dup_key,
-            RejectionClass::ParseError,
+            RejectionClass::ContainerDecodeError,
+            None,
         ),
         make_vec(
             "neg-pczt-v3-004-unsorted-map-keys",
             TargetComponent::PcztV3PqThresholdMap,
-            "pczt/src/v3.rs:sorted-map-keys",
             "unsorted_map_keys",
-            "PCZT v3 map presenting key 0x02 before key 0x01 (must reject per pczt/src/v3.rs).",
+            "Local model: simplified map presenting key 0x02 before key 0x01.",
             pczt_unsorted,
-            RejectionClass::ParseError,
+            RejectionClass::ContainerDecodeError,
+            None,
         ),
         make_vec(
             "neg-pczt-v3-005-empty-bundle-present",
             TargetComponent::PcztV3PqThresholdMap,
-            "pczt/src/v3.rs:absent-empty-bundle",
             "empty_bundle_present",
-            "Empty optional bundle encoded as present instead of omitted (must reject per pczt/src/v3.rs).",
+            "Local model: simplified map encoding an empty optional bundle marker.",
             pczt_empty_bundle,
-            RejectionClass::ParseError,
-        ),
-        make_vec(
-            "neg-pczt-v3-006-zip48-threshold-1-key",
-            TargetComponent::PcztV3PqThresholdMap,
-            "pczt/src/v3.rs:zip48-threshold-2-to-20",
-            "threshold_below_min",
-            "PQ threshold body with 1 key (ZIP 48 Rev 1 requires 2..=20 keys).",
-            pczt_thresh_1,
-            RejectionClass::VerificationOrConsensusError,
-        ),
-        make_vec(
-            "neg-pczt-v3-007-zip48-threshold-21-keys",
-            TargetComponent::PcztV3PqThresholdMap,
-            "pczt/src/v3.rs:zip48-threshold-2-to-20",
-            "threshold_above_max",
-            "PQ threshold body with 21 keys (ZIP 48 Rev 1 caps threshold at 20 keys).",
-            pczt_thresh_21,
-            RejectionClass::VerificationOrConsensusError,
-        ),
-        make_vec(
-            "neg-pczt-v3-008-invalid-stored-pq-sig",
-            TargetComponent::PcztV3PqThresholdMap,
-            "pczt/src/v3.rs:all-or-nothing-pq-sig",
-            "single_byte_sig_flip",
-            "Single-bit flip in the local 2-of-3 model tag. No signature is verified.",
-            pczt_bad_sig,
-            RejectionClass::VerificationOrConsensusError,
+            RejectionClass::ContainerDecodeError,
+            None,
         ),
     ];
 
@@ -661,7 +596,7 @@ pub fn replay_manifest_file(path: &Path, only_id: Option<&str>) -> Result<Replay
             deferred += 1;
             continue;
         };
-        if v.expected_upstream_error_pattern != "not_applicable:offline_model" {
+        if v.upstream_result.is_some() || v.upstream_reference.is_some() {
             failures.push(format!("{}: incorrect model provenance", v.vector_id));
             continue;
         }
@@ -717,9 +652,9 @@ mod tests {
     }
 
     #[test]
-    fn reference_15_vector_manifest_replays_100_percent_and_catches_drift() {
+    fn reference_10_vector_model_manifest_replays_100_percent_and_catches_drift() {
         let manifest = build_reference_manifest();
-        assert_eq!(manifest.vectors.len(), 15);
+        assert_eq!(manifest.vectors.len(), 10);
 
         let tmp = Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../target")
@@ -729,10 +664,10 @@ mod tests {
 
         let rep = replay_manifest_file(&tmp, None).expect("replay");
         assert!(rep.passed, "failures: {:?}", rep.failures);
-        assert_eq!(rep.matched_vectors, 15);
+        assert_eq!(rep.matched_vectors, 10);
 
         let mut drifted = manifest;
-        drifted.vectors[5].expected_rejection_class = RejectionClass::ParseError;
+        drifted.vectors[4].expected_rejection_class = RejectionClass::ContainerDecodeError;
         fs::write(&tmp, serde_json::to_string_pretty(&drifted).expect("json")).expect("write");
         let drift_rep = replay_manifest_file(&tmp, None).expect("replay drifted");
         assert!(!drift_rep.passed);

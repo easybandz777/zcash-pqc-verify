@@ -14,6 +14,7 @@ fn usage() -> ! {
         "Usage:\n  \
          zcash-cbom scan <Cargo.toml> --target-repo <repo> --target-commit <sha> [--corpus-manifest <manifest.json>] [--corpus-git-sha <sha>] [--timestamp <RFC3339>] [--out <cbom.json>]\n  \
          zcash-cbom scan-lock <Cargo.lock> --target-repo <repo> --target-commit <sha> [--corpus-manifest <manifest.json>] [--corpus-git-sha <sha>] [--timestamp <RFC3339>] [--out <cbom.json>]\n  \
+         zcash-cbom compare-locks <before.lock> <after.lock> [--format json|markdown] [--from <name or 'name version'>]\n  \
          zcash-cbom audit-source <src> --out <report.json>\n  \
          zcash-cbom diff <left_cbom.json> <right_cbom.json> [--markdown-out <report.md>]"
     );
@@ -241,8 +242,50 @@ fn run_diff(args: &[String]) -> ExitCode {
     ExitCode::SUCCESS
 }
 
+fn run_compare(args: &[String]) -> ExitCode {
+    use std::io::{self, Write};
+
+    let [before, after, flags @ ..] = args else {
+        usage()
+    };
+    let (mut format, mut from) = (None, None);
+    for pair in flags.chunks(2) {
+        let [flag, value] = pair else { usage() };
+        match flag.as_str() {
+            "--format" if format.is_none() && matches!(value.as_str(), "json" | "markdown") => {
+                format = Some(value.as_str());
+            }
+            "--from" if from.is_none() => from = Some(value.as_str()),
+            _ => usage(),
+        }
+    }
+    let report =
+        match zcash_cbom::lock_review::compare_files(Path::new(before), Path::new(after), from) {
+            Ok(report) => report,
+            Err(message) => {
+                eprintln!("No comparison produced. {message}.");
+                return ExitCode::from(2);
+            }
+        };
+    let mut out = io::stdout().lock();
+    let result = if format == Some("markdown") {
+        write!(out, "{report}")
+    } else {
+        serde_json::to_writer_pretty(&mut out, &report)
+            .map_err(io::Error::other)
+            .and_then(|_| writeln!(out))
+    };
+    if result.and_then(|_| out.flush()).is_err() {
+        eprintln!("Failed to write comparison");
+        return ExitCode::FAILURE;
+    }
+    ExitCode::SUCCESS
+}
+
 fn main() -> ExitCode {
-    let args: Vec<String> = env::args().collect();
+    let args: Vec<String> = env::args_os()
+        .map(|arg| arg.into_string().unwrap_or_else(|_| usage()))
+        .collect();
     if args.len() < 2 {
         usage();
     }
@@ -261,6 +304,7 @@ fn main() -> ExitCode {
         }
         "scan" => run_scan(false, &args),
         "scan-lock" => run_scan(true, &args),
+        "compare-locks" => run_compare(&args[2..]),
         "diff" => run_diff(&args),
         _ => usage(),
     }

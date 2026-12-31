@@ -88,7 +88,7 @@ endobj
 endobj
 15 0 obj
 <<
-/Length 6900
+/Length 6876
 >>
 stream
 1 0 0 1 0 0 cm  BT /F1 12 Tf 14.4 TL ET
@@ -101,7 +101,7 @@ BT /F2 9 Tf 10.8 TL ET
 BT 1 0 0 1 56 755 Tm (ZCG 690    /    ENGINEERING REVIEW) Tj T* ET
 .843137 .913725 .886275 rg
 BT /F3 9 Tf 10.8 TL ET
-BT 1 0 0 1 450 755 Tm (v0.3.0-proto   /   MIT) Tj T* ET
+BT 1 0 0 1 450 755 Tm (v0.4.0-proto   /   MIT) Tj T* ET
 1 1 1 rg
 BT /F2 29 Tf 34.8 TL ET
 BT 1 0 0 1 42 714 Tm (Zcash post-quantum conformance) Tj T* ET
@@ -116,7 +116,7 @@ BT /F2 15 Tf 18 TL ET
 BT 1 0 0 1 69 626 Tm (Where a negative case fails matters) Tj T* ET
 .066667 .184314 .219608 rg
 BT /F1 10 Tf 12 TL ET
-BT 1 0 0 1 42 605 Tm (All 14 wire cases matched the expected behavior at librustzcash 8b64dad157. 15 local model cases also passed.) Tj T* ET
+BT 1 0 0 1 42 605 Tm (All 14 wire cases matched at librustzcash 8b64dad157. 10 local model cases are separate.) Tj T* ET
 .066667 .184314 .219608 rg
 BT /F1 10 Tf 12 TL ET
 BT 1 0 0 1 42 590 Tm (Four wire inputs decode successfully. Replay fails if a rejection moves to a different stage or changes error variant.) Tj T* ET
@@ -127,7 +127,7 @@ BT /F2 12 Tf 14.4 TL ET
 BT 1 0 0 1 53 563 Tm (10) Tj T* ET
 .066667 .184314 .219608 rg
 BT /F2 10 Tf 12 TL ET
-BT 1 0 0 1 78 563 Tm (Parser rejection) Tj T* ET
+BT 1 0 0 1 78 563 Tm (Container decode) Tj T* ET
 .066667 .184314 .219608 rg
 BT /F1 9.5 Tf 11.4 TL ET
 BT 1 0 0 1 186 563 Tm (Receiver length, F4Jumble, padding, duplicates and PCZT canonicality) Tj T* ET
@@ -138,10 +138,10 @@ BT /F2 12 Tf 14.4 TL ET
 BT 1 0 0 1 53 536 Tm (2) Tj T* ET
 .066667 .184314 .219608 rg
 BT /F2 10 Tf 12 TL ET
-BT 1 0 0 1 78 536 Tm (ZIP 48 body check) Tj T* ET
+BT 1 0 0 1 78 536 Tm (ZIP 48 key count) Tj T* ET
 .066667 .184314 .219608 rg
 BT /F1 9.5 Tf 11.4 TL ET
-BT 1 0 0 1 186 536 Tm (PCZT parses. The upstream threshold check rejects 1 and 21 keys.) Tj T* ET
+BT 1 0 0 1 186 536 Tm (PCZT parses. The upstream key-count check rejects n=1 and n=21.) Tj T* ET
 .776471 .513725 .086275 rg
 n 42 505 3 16 re f*
 .066667 .184314 .219608 rg
@@ -152,7 +152,7 @@ BT /F2 10 Tf 12 TL ET
 BT 1 0 0 1 78 509 Tm (Local payment rule) Tj T* ET
 .066667 .184314 .219608 rg
 BT /F1 9.5 Tf 11.4 TL ET
-BT 1 0 0 1 186 509 Tm (Both address decoders preserve scheme bytes 0 and 2. Local policy rejects them.) Tj T* ET
+BT 1 0 0 1 186 509 Tm (zcash_address entry points preserve scheme 0 and 2. Local policy rejects them.) Tj T* ET
 0 .454902 .396078 rg
 BT /F2 9 Tf 10.8 TL ET
 BT 1 0 0 1 42 484 Tm (Address scheme semantics) Tj T* ET
@@ -261,7 +261,7 @@ BT /F3 9.5 Tf 11.4 TL ET
 BT 1 0 0 1 54 99 Tm (cargo run --locked -p zcash-pqc-kat-upstream -- replay corpus/negative/manifest.json) Tj T* ET
 .843137 .913725 .886275 rg
 BT /F3 9 Tf 10.8 TL ET
-BT 1 0 0 1 54 77 Tm (Manifest SHA-256  43f8068be036dbf5219d756b86d7c463d07f0b75f08ec7a58e842ea011b31e28) Tj T* ET
+BT 1 0 0 1 54 77 Tm (Manifest SHA-256  c8a0864dcf1730349b935333ecbf504fc7bdf0aaf30c47c423b4f0818b36aedc) Tj T* ET
 .270588 .380392 .415686 rg
 BT /F1 9.4 Tf 11.28 TL ET
 BT 1 0 0 1 42 44 Tm (External prototype. No consensus execution, signature verification or fuzz campaign. No upstream changes required.) Tj T* ET
@@ -305,5 +305,5 @@ trailer
 /Size 16
 >>
 startxref
-9458
+9434
 %%EOF

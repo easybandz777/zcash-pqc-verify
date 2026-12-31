@@ -1,0 +1,35 @@
+# Fictional release-review fixture. No real package artifacts or checksums.
+version = 4
+
+[[package]]
+name = "wallet-demo"
+version = "1.0.0"
+dependencies = [
+ "codec",
+ "network",
+ "transport",
+ "wallet-core",
+]
+
+[[package]]
+name = "wallet-core"
+version = "1.0.0"
+source = "git+https://github.com/example/wallet?rev=cccccccccccccccccccccccccccccccccccccccc#cccccccccccccccccccccccccccccccccccccccc"
+
+[[package]]
+name = "codec"
+version = "1.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+
+[[package]]
+name = "network"
+version = "1.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+
+[[package]]
+name = "transport"
+version = "1.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"

@@ -14,13 +14,15 @@ from jsonschema import Draft7Validator, FormatChecker
 from review import render_review
 
 PIN = "8b64dad157d4119c081f944128f9b2882e03abbf"
+ZEBRA_PIN = "42a0218c6989c665aa28cce9c634e9777cbb8bc8"
 UPSTREAM = Path("target/librustzcash")
 OUT = Path("target/reports")
 SCHEMA = OUT / "bom-1.6.schema.json"
 SCHEMA_SHA256 = "1ebcb88a2c845ecb6ff7bee7aeabdff9422cb0347f3d6875b241bd444b7e098f"
 MANIFEST = Path("corpus/negative/manifest.json")
+MODEL_MANIFEST = Path("corpus/model/manifest.json")
 CRATES = ["zcash_keys", "zcash_transparent", "pczt"]
-SNAPSHOTS = [("zcash/librustzcash", PIN[:10]), ("ZcashFoundation/zebra", "42a0218c69")]
+SNAPSHOTS = [("zcash/librustzcash", PIN), ("ZcashFoundation/zebra", ZEBRA_PIN)]
 
 
 def run(*args):
@@ -64,7 +66,7 @@ def pinned_sources():
 
 
 def lock_path(repo, rev):
-    return Path("examples/upstream_snapshots") / f"{repo.split('/')[1]}_{rev}_Cargo.lock"
+    return Path("examples/upstream_snapshots") / f"{repo.split('/')[1]}_{rev[:10]}_Cargo.lock"
 
 
 def validator():
@@ -271,8 +273,8 @@ def build_review(manifest, graphs, boms):
     wire = replay["wire_observations"]
     require(
         replay["manifest_sha256"] == digest(manifest)
-        and replay["upstream_commit"] == PIN[:10]
-        and len(cases) == len(wire) + replay["offline_matched"]
+        and replay["upstream_commit"] == PIN
+        and len(cases) == len(wire)
         and len({w["vector_id"] for w in wire}) == len(wire),
         "Incomplete replay evidence",
     )
@@ -280,16 +282,18 @@ def build_review(manifest, graphs, boms):
         case = cases[record["vector_id"]]
         require(
             record["observed_class"] == case["expected_rejection_class"]
-            and record["observed_pattern"] == case["expected_upstream_error_pattern"]
+            and record["upstream_result"] == case["upstream_result"]
+            and record["local_policy_result"] == case["local_policy_result"]
             and record["input_sha256"] == case["sha256"],
             "Wire observation mismatch",
         )
+    model_catalog = json.loads((OUT / "model_manifest.json").read_bytes())
     counts = {
         "wire": len(wire),
-        "offline": replay["offline_matched"],
-        "parse": sum(r["observed_class"] == "parse_error" for r in wire),
-        "policy": sum("local::UndefinedScheme" in r["observed_pattern"] for r in wire),
-        "threshold": sum("ThresholdBodyError::KeyCount" in r["observed_pattern"] for r in wire),
+        "offline": len(model_catalog["vectors"]),
+        "parse": sum(r["observed_class"] == "container_decode_error" for r in wire),
+        "policy": sum(r["observed_class"] == "local_policy_error" for r in wire),
+        "threshold": sum(r["observed_class"] == "body_parse_error" for r in wire),
     }
     require(
         (counts["parse"], counts["policy"], counts["threshold"]) == (10, 2, 2),
@@ -348,8 +352,11 @@ def main():
     pinned_sources()
     schema = validator()
     manifest = OUT / MANIFEST.name
+    model_manifest = OUT / "model_manifest.json"
     cargo("zcash-pqc-kat-upstream", "generate", manifest)
     cargo("zcash-pqc-kat-upstream", "replay", manifest, "--out", OUT / "replay.json")
+    cargo("zcash-pqc-kat", "generate-reference", model_manifest)
+    cargo("zcash-pqc-kat", "replay", model_manifest)
     blob = output("git", "hash-object", manifest)
     boms, graphs = [], []
     for repo, rev in SNAPSHOTS:
@@ -377,15 +384,15 @@ def main():
     cargo("zcash-cbom", "diff", *boms, "--markdown-out", OUT / drift)
     inventory()
     build_review(manifest, graphs, boms)
-    for dest in [
-        MANIFEST,
-        Path("reports") / drift,
-        Path("reports/librustzcash_hygiene_audit.md"),
-        Path("reports/evidence.json"),
-        Path("reports/review.html"),
-        Path("output/pdf/zcg-690-review.pdf"),
+    for dest, generated in [
+        (MANIFEST, OUT / MANIFEST.name),
+        (MODEL_MANIFEST, model_manifest),
+        (Path("reports") / drift, OUT / drift),
+        (Path("reports/librustzcash_hygiene_audit.md"), OUT / "librustzcash_hygiene_audit.md"),
+        (Path("reports/evidence.json"), OUT / "evidence.json"),
+        (Path("reports/review.html"), OUT / "review.html"),
+        (Path("output/pdf/zcg-690-review.pdf"), OUT / "zcg-690-review.pdf"),
     ]:
-        generated = OUT / dest.name
         if args.write:
             dest.parent.mkdir(exist_ok=True, parents=True)
             dest.write_bytes(generated.read_bytes())

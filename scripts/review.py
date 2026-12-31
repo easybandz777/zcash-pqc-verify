@@ -22,16 +22,18 @@ def render_review(dest, evidence, cases, diff, audits):
     groups = {"parse": [], "threshold": [], "policy": []}
     for record in evidence["wire_observations"]:
         case = cases[record["vector_id"]]
-        pattern = record["observed_pattern"]
+        upstream = record["upstream_result"] or ""
+        local = record.get("local_policy_result")
+        pattern = f"{upstream} -> {local}" if local else upstream
         group = (
             "parse"
-            if record["observed_class"] == "parse_error"
-            else ("policy" if "local::" in pattern else "threshold")
+            if record["observed_class"] == "container_decode_error"
+            else ("policy" if record["observed_class"] == "local_policy_error" else "threshold")
         )
         ref = (
             "components/zcash_address/src/kind/unified/pq.rs"
             if group == "policy"
-            else case["upstream_reference"]
+            else (case["upstream_reference"] or "")
         )
         groups[group].append(
             f"<article><h3>{escape(case['vector_id'])}</h3><p>{escape(case['description'])}</p>"
@@ -43,12 +45,12 @@ def render_review(dest, evidence, cases, diff, audits):
     stages = ""
     marks = ""
     for key, name, description in [
-        ("parse", "Rejected during decoding", "Five Unified Addresses and five PCZT v3 envelopes"),
-        ("threshold", "Rejected by the ZIP 48 body check", "PCZT decoding succeeds with 1 or 21 keys"),
+        ("parse", "Rejected during container decoding", "Five Unified Addresses and five PCZT v3 envelopes"),
+        ("threshold", "Rejected by the ZIP 48 key-count check", "PCZT decoding succeeds with n=1 or n=21 keys"),
         (
             "policy",
             "Rejected by the local payment rule",
-            "Address decoders preserve scheme bytes 0 and 2",
+            "Both zcash_address entry points preserve scheme bytes 0 and 2",
         ),
     ]:
         items = groups[key]
@@ -62,7 +64,7 @@ def render_review(dest, evidence, cases, diff, audits):
     paths, graph_rows = "", ""
     for graph, side in zip(evidence["graphs"], ("left", "right"), strict=True):
         graph_rows += row(
-            graph["name"] + " @ " + graph["commit"],
+            graph["name"] + " @ " + graph["commit"][:10],
             graph["packages"],
             f"{graph['edges']:,}",
             ", ".join(graph["duplicates"]),
