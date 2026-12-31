@@ -7,6 +7,8 @@
 
 **Committee review** · [One-page brief](output/pdf/zcg-690-review.pdf) · [Offline evidence viewer](reports/review.html) · [Machine-readable observations and hashes](reports/evidence.json)
 
+**Draft wallet review** · [Which files changed when 14 packages moved to a fork?](examples/lock-review/FORK.md) Follow a real dependency change from a public wallet lockfile to the files behind it. Open [Review.html](Review.html) locally for the offline walkthrough, or reproduce the case with Python, Git and curl. This work is separate from the tagged release.
+
 Four negative cases decode successfully. Two then fail the ZIP 48 threshold check. The other two carry unknown scheme bytes preserved by design and fail a local payment rule. A test that required universal parser rejection would report all four incorrectly. The wire suite checks where each decision happens.
 
 Open the PDF directly on GitHub or save the HTML file and open it locally. The viewer uses native disclosure controls, has no scripts or external assets, and includes per-case commands and direct links to the pinned source.
@@ -74,7 +76,7 @@ cargo run --locked -p zcash-cbom -- compare-locks \
   --from wallet-demo --format markdown
 ```
 
-Omit `--format` for deterministic JSON. [Report format 0.2](examples/lock-review/README.md#reading-the-json) separates Git selectors from resolved commits and reports checksum availability for retained names and versions. The report groups resolved source changes at the same name and version, lists packages entering and leaving, and compares direct dependencies of retained packages. The review label highlights the first applicable category. All arrays remain available. When only unmodeled bytes differ, inspect the raw Git diff.
+Omit `--format` for deterministic JSON. [Report format 0.3](examples/lock-review/README.md#reading-the-json) separates Git selectors from resolved commits and distinguishes registry checksums, Git pins, local records and changes in source type. A link opens the GitHub comparison when two Git commits differ. The report groups resolved source changes at the same name and version, lists packages entering and leaving, and compares direct dependencies of retained packages. The review label highlights the first applicable category. All arrays remain available. When only unmodeled bytes differ, inspect the raw Git diff.
 
 - Optional `--from` accepts a unique package name or quoted `'name version'` in both files. It adds whole-graph reachability counts for the changed packages present on each side and up to 16 example shortest paths per side, prioritizing changed origins. A parent with multiple changes counts once. This does not filter the report or resolve active features.
 - Supported inputs are a subset of Cargo lockfiles v3 and v4 up to 8 MiB each. Name and version pairs must be unique. Supported sources are crates.io with a checksum, pinned HTTPS GitHub repositories and records with no explicit source. Named and default branches get separate warnings even in identical files. Reports omit raw Git queries. Local file contents are unknown.

@@ -78,4 +78,6 @@ jobs:
       - name: Compare pinned lockfiles and verify report hashes
         run: |
           python3 scripts/replay_locks.py | tee -a "$GITHUB_STEP_SUMMARY"
+          python3 scripts/review_zignal.py --check-cli | tee -a "$GITHUB_STEP_SUMMARY"
+          python3 scripts/review_zignal.py --offline
         shell: bash

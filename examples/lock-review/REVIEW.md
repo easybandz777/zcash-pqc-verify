@@ -4,13 +4,13 @@
 
 ## What an outside reviewer can check
 
-[Zkignal described the review problem](https://forum.zcashcommunity.com/t/60581/15) after seeing the initial example. The team already knew why it had forked the wallet crates. An outside reviewer needs to see the exact change. The feedback concerns the use case. Zignal has not reported testing or adopting this CLI.
+[Zkignal described the review problem](https://forum.zcashcommunity.com/t/60581/15) after seeing the initial example. The team already knew why it had forked the wallet crates. An outside reviewer needs to see the exact change. [Zkignal confirmed the three counts](https://forum.zcashcommunity.com/t/60401/11) from their own records and suggested a comparison link and clearer checksum labels. They explicitly said they do not use the tool in releases. [Follow the 14 package moves into the fork](FORK.md).
 
 | Review question | Evidence |
 | --- | --- |
 | Which packages changed source at the same version? | The [Zignal report](zignal.md#same-version-changed-origin) names all 14 packages that changed source. |
 | Where did the code come from? | Compare the full Git URLs and resolved commits against the wallet's [older](https://github.com/Zkignal/zignal/blob/81f76549c4bb7dc8fcd779d812798e411e0723c6/vendor/zcash-swift-wallet-sdk/Cargo.lock#L6905-L6908) and [newer](https://github.com/Zkignal/zignal/blob/cb38171a39a5c3e93f1170591e8eecdf390e0da7/vendor/zcash-swift-wallet-sdk/Cargo.lock#L6905-L6908) records for `zcash_client_backend 0.25.0`. |
-| Did the package checksum change? | [629 match](zignal.md#package-checksums). The 14 Git records and one local record lack a package checksum on both sides. The [synthetic comparison](reviewer.md#same-version-changed-origin) includes a changed digest and a transition where only the old digest exists. |
+| Did the package checksum change? | [629 match](zignal.md#package-checksums). The 14 Git records carry commit pins. One local record has no source pin. Registry checksums do not apply to either type. The [synthetic comparison](reviewer.md#same-version-changed-origin) includes a changed digest and a transition where only the old digest exists. |
 | Does a dependency track a branch? | Neither Zignal input in case 01 uses a branch selector. [The synthetic example](reviewer.md#git-branch-warnings) switches to a named branch at the same commit. The Android example below uses a default branch. |
 
 ## Four checks against the source

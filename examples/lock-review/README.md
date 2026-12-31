@@ -1,6 +1,6 @@
 # Review two Cargo lockfiles
 
-[Zignal report](zignal.md) · [Synthetic report](reviewer.md) · [Check the real sources](REVIEW.md)
+[Wallet fork walkthrough](FORK.md) · [Zignal report](zignal.md) · [Synthetic report](reviewer.md) · [Check the real sources](REVIEW.md)
 
 ## Try the branch and checksum example
 
@@ -20,7 +20,7 @@ cargo run --locked -p zcash-cbom -- compare-locks \
 | `transport 1.0.0` | Its registry checksum matches. It contributes to the unchanged count. |
 | `wallet-demo 1.0.0` | This local package and the Git-only `wallet-core` account for the two records without a checksum on either side. |
 
-Reverse the file arguments. The warning moves to the before side and the missing checksum for `network` moves to the before side. Compare the after file with itself. The warning stays visible on both sides even though the files match.
+Reverse the file arguments. The warning moves to the before side and the source type for `network` changes from Git to crates.io. Compare the after file with itself. The warning stays visible on both sides even though the files match.
 
 ## A wallet moves to a fork
 
@@ -59,11 +59,12 @@ A reviewer can now ask why the fork and direct dependency were introduced. These
 
 ## Reading the JSON
 
-Omit `--format markdown` to get `zcg690.lock-review/0.2`. Readers of draft 0.1 must now read `before` and `after` as objects instead of splitting a string. The schema version applies only to this comparison command.
+Omit `--format markdown` to get `zcg690.lock-review/0.3`. Draft 0.3 replaces the three `unavailable_*` states from 0.2. Consumers should check the schema before interpreting counts. The schema version applies only to this comparison command.
 
 - **Sources.** Each `git` record includes the repository URL, the full resolved commit and the selector type. Each `registry` record includes the registry and its recorded SHA-256 package checksum. A `local` record has no explicit source. File SHA-256 values identify the two inputs separately.
 - **Changes.** `same_version_origin_changes` groups retained package names and versions by before and after sources, including registry checksum changes. `git_selector_changes` records changes in selector text at the same Git URL and commit. Different spellings or encoding can produce the same displayed selector type. A version change appears as a removal and an addition with separate `removed_sources` and `added_sources` entries.
-- **Package checksums.** `checksum_counts` covers every retained name and version once. `checksum_status` gives the result for a change group. Values are `changed`, `unchanged`, `unavailable_before`, `unavailable_after` and `unavailable_both`. Only two recorded checksums can be compared. A missing crates.io checksum rejects the input.
+- **Package checksums.** `checksum_counts` covers every retained name and version once. `checksum_status` gives the result for a change group. Registry pairs are `changed` or `unchanged`. Git pairs are `git_pinned` even when their commits differ. Local pairs are `local`. Other pairs are `source_kind_changed`, with the direction in `before` and `after`. A missing crates.io checksum still rejects the input.
+- **Commit comparisons.** When Git commits differ, `compare_url` links to the destination repository with both full hashes. The CLI does no network lookup. A [three-dot comparison](https://docs.github.com/en/pull-requests/how-tos/commit-changes/comparing-commits) starts at the merge base, which can differ from the old commit. The repository may lack shared history or access. The [separate case study](FORK.md) checks ancestry for one specific pair. Review repository names and commit IDs before opening or sharing a link.
 - **Branch warnings.** `branch_warnings.before` and `.after` cover each entire file, including unchanged packages. The reader recognizes `branch`, legacy `ref`, a qualified `rev=refs/heads/…` with literal or percent-encoded slashes, and the default branch when the query is absent. A full `rev` matching the resolved hash is classified as `commit`. Tags and other revisions are separate. A bare `rev` value can be ambiguous. Consult the manifest if the choice matters. See [Cargo's choice of commit](https://doc.rust-lang.org/cargo/reference/specifying-dependencies.html#choice-of-commit).
 - **Limits.** Queries are compared locally and their values are omitted from output. The reader rejects unknown or multiple selectors, unsupported source types, ambiguous packages and incomplete resolutions. Names, repository URLs and commits remain visible. The tool reads lockfiles only. It cannot establish which features shipped, verify package bytes or decide network upgrade compatibility.
 
