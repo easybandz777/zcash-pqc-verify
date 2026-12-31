@@ -122,11 +122,26 @@ impl Source {
         }
     }
 
-    fn checksum(&self) -> Option<&str> {
-        match self {
-            Self::Registry { checksum, .. } => Some(checksum),
-            _ => None,
+    /// A navigation hint only. The lockfiles cannot establish shared history.
+    pub(super) fn compare_url(&self, after: &Self) -> Option<String> {
+        let (
+            Self::Git { commit: base, .. },
+            Self::Git {
+                url, commit: head, ..
+            },
+        ) = (self, after)
+        else {
+            return None;
+        };
+        if base == head {
+            return None;
         }
+        let repo = url.strip_suffix(".git").unwrap_or(url);
+        // Stripping the Git transport suffix must not create a path traversal.
+        if !label(repo.rsplit_once('/')?.1) {
+            return None;
+        }
+        Some(format!("{repo}/compare/{base}...{head}"))
     }
 }
 
@@ -135,19 +150,24 @@ impl Source {
 pub(super) enum Checksum {
     Changed,
     Unchanged,
-    UnavailableBefore,
-    UnavailableAfter,
-    UnavailableBoth,
+    GitPinned,
+    Local,
+    SourceKindChanged,
 }
 
 impl Checksum {
     pub(super) fn compare(before: &Source, after: &Source) -> Self {
-        match (before.checksum(), after.checksum()) {
-            (Some(a), Some(b)) if a == b => Self::Unchanged,
-            (Some(_), Some(_)) => Self::Changed,
-            (Some(_), None) => Self::UnavailableAfter,
-            (None, Some(_)) => Self::UnavailableBefore,
-            (None, None) => Self::UnavailableBoth,
+        match (before, after) {
+            (Source::Registry { checksum: a, .. }, Source::Registry { checksum: b, .. }) => {
+                if a == b {
+                    Self::Unchanged
+                } else {
+                    Self::Changed
+                }
+            }
+            (Source::Git { .. }, Source::Git { .. }) => Self::GitPinned,
+            (Source::Local, Source::Local) => Self::Local,
+            _ => Self::SourceKindChanged,
         }
     }
 
@@ -155,9 +175,9 @@ impl Checksum {
         Map::from([
             (Self::Changed, 0),
             (Self::Unchanged, 0),
-            (Self::UnavailableBefore, 0),
-            (Self::UnavailableAfter, 0),
-            (Self::UnavailableBoth, 0),
+            (Self::GitPinned, 0),
+            (Self::Local, 0),
+            (Self::SourceKindChanged, 0),
         ])
     }
 }

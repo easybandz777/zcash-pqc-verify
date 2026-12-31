@@ -44,6 +44,8 @@ struct Change {
     before: Source,
     after: Source,
     checksum_status: Checksum,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    compare_url: Option<String>,
     packages: Vec<String>,
 }
 
@@ -54,6 +56,7 @@ fn grouped(changes: Groups) -> Vec<Change> {
         .into_iter()
         .map(|((before, after), packages)| Change {
             checksum_status: Checksum::compare(&before, &after),
+            compare_url: before.compare_url(&after),
             before,
             after,
             packages,
@@ -233,7 +236,7 @@ fn compare(a: &Snapshot, b: &Snapshot) -> Report {
         "identical_lockfiles"
     };
     Report {
-        schema: "zcg690.lock-review/0.2",
+        schema: "zcg690.lock-review/0.3",
         upgrade_support: "unverified",
         binary_provenance: "unverified",
         before_sha256: a.digest.clone(),

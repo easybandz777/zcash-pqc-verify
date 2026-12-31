@@ -125,6 +125,50 @@ fn reject_incomplete_metadata() {
 }
 
 #[test]
+fn compare_links_handle_same_repo_and_omit_empty_or_dot_paths() {
+    let a = git("test", "org/sdk", 'a');
+    let r = check(&a, &git("test", "org/sdk", 'b'));
+    let url = format!(
+        "https://github.com/org/sdk/compare/{}...{}",
+        "a".repeat(40),
+        "b".repeat(40)
+    );
+    assert_eq!(
+        r.same_version_origin_changes[0].compare_url.as_ref(),
+        Some(&url)
+    );
+    for repo in ["org/.git", "org/..git", "org/...git"] {
+        let r = check(&a, &git("test", repo, 'b'));
+        assert!(r.same_version_origin_changes[0].compare_url.is_none());
+    }
+}
+
+#[test]
+fn account_for_all_nine_source_kind_pairs_and_missing_registry_digests() {
+    let local = pack("a", "1.0.0", "");
+    let git = git("a", "org/a", '1');
+    let registry = pack(
+        "a",
+        "1.0.0",
+        &format!("source='{REGISTRY}'\nchecksum='{}'", "a".repeat(64)),
+    );
+    let inputs = [&local, &git, &registry];
+    for (i, old) in inputs.iter().enumerate() {
+        for (j, new) in inputs.iter().enumerate() {
+            let report = check(old, new);
+            let expected = if i == j {
+                [Checksum::Local, Checksum::GitPinned, Checksum::Unchanged][i]
+            } else {
+                Checksum::SourceKindChanged
+            };
+            assert_eq!(report.checksum_counts[&expected], 1);
+            assert_eq!(report.checksum_counts.values().sum::<usize>(), 1);
+        }
+    }
+    assert!(load(&pack("a", "1.0.0", &format!("source='{REGISTRY}'"))).is_err());
+}
+
+#[test]
 fn malformed_and_unsupported() {
     for data in [
         "",

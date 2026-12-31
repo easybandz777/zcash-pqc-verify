@@ -20,9 +20,9 @@ CLI = BASE / "target/debug/zcash-cbom"
 CHECKSUM_STATES = (
     "changed",
     "unchanged",
-    "unavailable_before",
-    "unavailable_after",
-    "unavailable_both",
+    "git_pinned",
+    "local",
+    "source_kind_changed",
 )
 
 
@@ -97,12 +97,11 @@ def source(row):
 
 
 def checksum_status(before, after):
-    old, new = before.get("checksum"), after.get("checksum")
-    if old is None:
-        return "unavailable_both" if new is None else "unavailable_before"
-    if new is None:
-        return "unavailable_after"
-    return "unchanged" if old == new else "changed"
+    if before["kind"] != after["kind"]:
+        return "source_kind_changed"
+    if before["kind"] == "registry":
+        return "unchanged" if before["checksum"] == after["checksum"] else "changed"
+    return "git_pinned" if before["kind"] == "git" else "local"
 
 
 @cache
@@ -153,6 +152,9 @@ def check_changes(a, b, report):
                 {"before": x, "after": y, "packages": [], "checksum_status": status},
             )
             group["packages"].append(name)
+            if status == "git_pinned" and x["commit"] != y["commit"]:
+                repo = y["url"].removesuffix(".git")
+                group["compare_url"] = f"{repo}/compare/{x['commit']}...{y['commit']}"
         if left[name] != right[name]:
             changes.append(
                 {
@@ -255,7 +257,7 @@ def run(a, b, *flags):
     raw = subprocess.check_output([CLI, "compare-locks", a, b, *flags])
     check_redaction(raw)
     result = json.loads(raw)
-    need(result["schema"] == "zcg690.lock-review/0.2", "Unexpected report schema")
+    need(result["schema"] == "zcg690.lock-review/0.3", "Unexpected report schema")
     need(
         result["upgrade_support"] == result["binary_provenance"] == "unverified",
         "Unjustified assurance",
@@ -284,8 +286,17 @@ def markdown(a, b, root, report):
     )
     for entries in report["branch_warnings"].values():
         sources.extend(entries.values())
+    links = []
     for group in report["same_version_origin_changes"] + report["git_selector_changes"]:
         sources.extend([group["before"], group["after"]])
+        if "compare_url" in group:
+            links.append(group["compare_url"])
+    rendered = [
+        line.split("](", 1)[1].split(")", 1)[0]
+        for line in md.decode().splitlines()
+        if line.startswith("- [Inspect changes on GitHub](")
+    ]
+    need(rendered == links, "Incorrect Markdown comparison links")
     for entry in sources:
         for key in ("url", "commit", "registry", "checksum"):
             if key in entry:
@@ -299,9 +310,17 @@ def check_zignal(report, reach, md):
         report["before_count"] == report["after_count"] == 644
         and not (report["added"] or report["removed"] or report["dependency_changes"])
         and len(move["packages"]) == 14
-        and move["checksum_status"] == "unavailable_both"
+        and move["checksum_status"] == "git_pinned"
         and report["checksum_counts"]["unchanged"] == 629
-        and report["checksum_counts"]["unavailable_both"] == 15
+        and report["checksum_counts"]["git_pinned"] == 14
+        and report["checksum_counts"]["local"] == 1
+        and move["compare_url"]
+        == (
+            "https://github.com/Zkignal/librustzcash/compare/"
+            "9a3ffd33a8cd05be03d3fddceeeb571cb3208b61..."
+            "3ac18fdb130cc86ee57b670d55ee57d7dcb0f46f"
+        )
+        and b"unavailable" not in md
         and not any(report["branch_warnings"].values())
         and all(x["reachable_origin_changes"] == 14 for x in reach.values()),
         "Zignal case 01 no longer matches the documented observations",
@@ -317,6 +336,7 @@ def check_reviewer_example():
         check_changes(left, right, report)
         need(
             report["checksum_counts"]["changed"] == 1
+            and report["checksum_counts"]["source_kind_changed"] == 1
             and len(report["git_selector_changes"]) == 1
             and len(report["branch_warnings"]["after" if left == a else "before"]) == 1,
             "Synthetic example lost its changed checksum or branch control",

@@ -31,9 +31,9 @@ impl Display for Checksum {
         f.write_str(match self {
             Self::Changed => "changed",
             Self::Unchanged => "unchanged",
-            Self::UnavailableBefore => "unavailable before",
-            Self::UnavailableAfter => "unavailable after",
-            Self::UnavailableBoth => "unavailable on both sides",
+            Self::GitPinned => "not applicable · Git pinned by commit",
+            Self::Local => "not applicable · local package",
+            Self::SourceKindChanged => "not comparable · source type changed",
         })
     }
 }
@@ -61,7 +61,11 @@ fn changes(f: &mut Formatter<'_>, groups: &[Change]) -> fmt::Result {
         }
         writeln!(f, "- Before · {}", group.before)?;
         writeln!(f, "- After · {}", group.after)?;
-        writeln!(f, "- Package checksum · **{}**\n", group.checksum_status)?;
+        writeln!(f, "- Package checksum · **{}**", group.checksum_status)?;
+        if let Some(url) = &group.compare_url {
+            writeln!(f, "- [Inspect changes on GitHub]({url}) · from the merge base to the new commit. Shared history is unverified.")?;
+        }
+        writeln!(f)?;
     }
     Ok(())
 }
@@ -117,8 +121,8 @@ impl Display for Report {
             )?;
         }
         writeln!(f, "## Package checksums\n")?;
-        writeln!(f, "These counts compare recorded checksums for matching names and versions. No package contents were downloaded or verified.\n")?;
-        writeln!(f, "| Changed | Unchanged | Unavailable before only | Unavailable after only | Unavailable on both sides |")?;
+        writeln!(f, "Each matching name and version counts once. Only registry pairs have comparable checksums. Git records carry resolved commits. Local records have no source pin. No package contents were downloaded or verified.\n")?;
+        writeln!(f, "| Registry changed | Registry unchanged | Git pinned by commit | Local | Source type changed |")?;
         writeln!(f, "|---:|---:|---:|---:|---:|")?;
         let totals = &self.checksum_counts;
         writeln!(
@@ -126,9 +130,9 @@ impl Display for Report {
             "| {} | {} | {} | {} | {} |\n",
             totals[&Checksum::Changed],
             totals[&Checksum::Unchanged],
-            totals[&Checksum::UnavailableBefore],
-            totals[&Checksum::UnavailableAfter],
-            totals[&Checksum::UnavailableBoth]
+            totals[&Checksum::GitPinned],
+            totals[&Checksum::Local],
+            totals[&Checksum::SourceKindChanged]
         )?;
 
         if !self.same_version_origin_changes.is_empty() {

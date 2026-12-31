@@ -18,11 +18,11 @@ Each entry below tracks a branch. Its lockfile records the exact commit, which m
 
 ## Package checksums
 
-These counts compare recorded checksums for matching names and versions. No package contents were downloaded or verified.
+Each matching name and version counts once. Only registry pairs have comparable checksums. Git records carry resolved commits. Local records have no source pin. No package contents were downloaded or verified.
 
-| Changed | Unchanged | Unavailable before only | Unavailable after only | Unavailable on both sides |
+| Registry changed | Registry unchanged | Git pinned by commit | Local | Source type changed |
 |---:|---:|---:|---:|---:|
-| 1 | 1 | 0 | 1 | 2 |
+| 1 | 1 | 1 | 1 | 1 |
 
 ## Same version, changed origin
 
@@ -36,7 +36,7 @@ These counts compare recorded checksums for matching names and versions. No pack
 
 - Before · `crates.io` · SHA-256 `eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee`
 - After · `https://github.com/example/network-fork` · exact commit · resolved `dddddddddddddddddddddddddddddddddddddddd`
-- Package checksum · **unavailable after**
+- Package checksum · **not comparable · source type changed**
 
 ## Same commit, changed Git selector
 
@@ -46,7 +46,7 @@ The selector text changed. Private values are omitted, so the displayed types ma
 
 - Before · `https://github.com/example/wallet` · exact commit · resolved `cccccccccccccccccccccccccccccccccccccccc`
 - After · `https://github.com/example/wallet` · named branch · resolved `cccccccccccccccccccccccccccccccccccccccc`
-- Package checksum · **unavailable on both sides**
+- Package checksum · **not applicable · Git pinned by commit**
 
 ## Paths from the selected package
 

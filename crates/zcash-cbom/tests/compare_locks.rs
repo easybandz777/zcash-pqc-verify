@@ -122,7 +122,7 @@ fn json_preserves_all_changes_even_when_origin_takes_priority() {
     assert_eq!(
         report,
         json!({
-            "schema": "zcg690.lock-review/0.2",
+            "schema": "zcg690.lock-review/0.3",
             "review": "review_origin",
             "before_sha256": OLD_SHA, "after_sha256": NEW_SHA,
             "before_count": 4, "after_count": 4,
@@ -132,13 +132,13 @@ fn json_preserves_all_changes_even_when_origin_takes_priority() {
             "removed_sources": {"engine 0.5.0": {"kind": "local"}},
             "added_sources": {"engine 0.6.0": {"kind": "local"}},
             "checksum_counts": {
-                "changed": 0, "unchanged": 0, "unavailable_before": 0,
-                "unavailable_after": 0, "unavailable_both": 3
+                "changed": 0, "unchanged": 0, "git_pinned": 2,
+                "local": 1, "source_kind_changed": 0
             },
             "same_version_origin_changes": [{
                 "before": before,
                 "after": after,
-                "checksum_status": "unavailable_both",
+                "checksum_status": "git_pinned",
                 "packages": ["note 1.0.0", "note 2.0.0"]
             }],
             "git_selector_changes": [],
@@ -174,7 +174,13 @@ fn markdown_identifies_inputs_changes_and_limits_without_writing_files() {
         assert!(md.contains(text), "missing {text}");
     }
     let lower = md.to_ascii_lowercase();
-    for label in ["upgrade", "binary", "unverified", "unavailable"] {
+    assert!(!md.contains("/compare/"));
+    for label in [
+        "upgrade",
+        "binary",
+        "unverified",
+        "not applicable · git pinned by commit",
+    ] {
         assert!(lower.contains(label), "missing {label}");
     }
     assert_eq!(fs::read_dir(&trial.0).unwrap().count(), 2);
@@ -196,7 +202,8 @@ fn switching_to_a_branch_warns_even_when_the_resolved_commit_stays_the_same() {
     assert_eq!(change["after"]["selector"], "branch");
     assert_eq!(change["before"]["commit"], COMMIT);
     assert_eq!(change["after"]["commit"], COMMIT);
-    assert_eq!(change["checksum_status"], "unavailable_both");
+    assert_eq!(change["checksum_status"], "git_pinned");
+    assert!(change.get("compare_url").is_none());
 
     let warnings = &report["branch_warnings"];
     assert_eq!(warnings["before"], json!({}));
@@ -238,7 +245,7 @@ fn branch_warnings_follow_added_and_removed_versions_without_pairing_them() {
 }
 
 #[test]
-fn changing_a_checksum_and_losing_one_are_distinct_in_both_directions() {
+fn changing_a_checksum_and_changing_the_source_kind_are_distinct_in_both_directions() {
     let registry = |name: &str, sum: &str| {
         format!(
             "[[package]]\nname = '{name}'\nversion = '1.0.0'\n\
@@ -267,8 +274,8 @@ fn changing_a_checksum_and_losing_one_are_distinct_in_both_directions() {
         let counts = &report["checksum_counts"];
         assert_eq!(counts["changed"], 1);
         assert_eq!(counts["unchanged"], 1);
-        assert_eq!(counts[format!("unavailable_{missing}")], 1);
-        assert_eq!(counts[format!("unavailable_{present}")], 0);
+        assert_eq!(counts["source_kind_changed"], 1);
+        assert_eq!(counts["git_pinned"], 0);
         let changes = report["same_version_origin_changes"].as_array().unwrap();
         assert_eq!(changes.len(), 2);
         let find = |name: &str| {
@@ -282,7 +289,8 @@ fn changing_a_checksum_and_losing_one_are_distinct_in_both_directions() {
         assert_eq!(codec[present]["checksum"], a);
         assert_eq!(codec[missing]["checksum"], b);
         let wallet = find("wallet 1.0.0");
-        assert_eq!(wallet["checksum_status"], format!("unavailable_{missing}"));
+        assert_eq!(wallet["checksum_status"], "source_kind_changed");
+        assert!(wallet.get("compare_url").is_none());
         assert_eq!(
             wallet[present],
             json!({"kind": "registry", "registry": "crates.io", "checksum": b})
@@ -295,6 +303,8 @@ fn changing_a_checksum_and_losing_one_are_distinct_in_both_directions() {
             })
         );
         let md = trial.run(&[old, new, "--format", "markdown"], 0);
+        assert!(md.contains("not comparable · source type changed"));
+        assert!(!md.contains("/compare/"));
         for field in [
             "crates.io",
             &a,
@@ -305,6 +315,31 @@ fn changing_a_checksum_and_losing_one_are_distinct_in_both_directions() {
             assert!(md.contains(field), "missing {field}");
         }
         assert!(!md.contains("Git branch warnings"));
+    }
+}
+
+#[test]
+fn one_link_per_git_move_uses_destination_and_full_resolved_commits() {
+    let next = "b".repeat(40);
+    let fork = BEFORE
+        .replace("example/lib", "fork/lib.git")
+        .replace(COMMIT, &next);
+    let trial = Trial::with_pair(BEFORE, &fork);
+    for (old, new, repo, base, head) in [
+        (OLD, NEW, "fork/lib", COMMIT, next.as_str()),
+        (NEW, OLD, "example/lib", next.as_str(), COMMIT),
+    ] {
+        let expected = format!("https://github.com/{repo}/compare/{base}...{head}");
+        let report = trial.json(old, new);
+        assert_eq!(report["checksum_counts"]["git_pinned"], 2);
+        assert_eq!(report["checksum_counts"]["local"], 2);
+        let group = &report["same_version_origin_changes"][0];
+        assert_eq!(group["compare_url"], expected);
+        assert_eq!(group["packages"], json!(["note 1.0.0", "note 2.0.0"]));
+        let md = trial.run(&[old, new, "--format", "markdown"], 0);
+        assert_eq!(md.matches(&format!("]({expected})")).count(), 1);
+        assert!(md.contains("merge base"));
+        assert!(!md.contains("unavailable"));
     }
 }
 
