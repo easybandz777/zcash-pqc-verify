@@ -32,14 +32,14 @@ fn generation_and_replay_are_bound_to_the_catalog() {
             .status
             .success()
     };
-    assert_eq!(data.vectors.len(), 29);
+    assert_eq!(data.vectors.len(), 14);
     assert!(replay("wire-pczt-trailing"));
-    assert!(replay("neg-zip273-ua-001-truncated-receiver"));
+    assert!(!replay("neg-zip273-ua-001-truncated-receiver"));
     assert!(!replay("unknown"));
     for field in [
         "sha256",
         "upstream_commit",
-        "expected_upstream_error_pattern",
+        "upstream_result",
         "reproducer_cmd",
     ] {
         let mut value = serde_json::to_value(&data).expect("serialize");

@@ -19,10 +19,10 @@ postcard = { version = "1", default-features = false, features = ["alloc"] }
 serde_json.workspace = true
 zcash-pqc-kat = { path = "../zcash-pqc-kat" }
 zcash_script = { version = "0.7.1", default-features = false }
-f4jumble = { git = "https://github.com/zcash/librustzcash", rev = "8b64dad157", features = ["alloc"] }
-pczt = { git = "https://github.com/zcash/librustzcash", rev = "8b64dad157", default-features = false }
-zcash_address = { git = "https://github.com/zcash/librustzcash", rev = "8b64dad157" }
-zcash_transparent = { git = "https://github.com/zcash/librustzcash", rev = "8b64dad157", default-features = false }
+f4jumble = { git = "https://github.com/zcash/librustzcash", rev = "8b64dad157d4119c081f944128f9b2882e03abbf", features = ["alloc"] }
+pczt = { git = "https://github.com/zcash/librustzcash", rev = "8b64dad157d4119c081f944128f9b2882e03abbf", default-features = false }
+zcash_address = { git = "https://github.com/zcash/librustzcash", rev = "8b64dad157d4119c081f944128f9b2882e03abbf" }
+zcash_transparent = { git = "https://github.com/zcash/librustzcash", rev = "8b64dad157d4119c081f944128f9b2882e03abbf", default-features = false }
 
 [dev-dependencies]
 # Separate repository, pinned to the upstream Cargo.lock release.

@@ -8,7 +8,7 @@ default-members = ["crates/zcash-cbom", "crates/zcash-pqc-kat"]
 resolver = "2"
 
 [workspace.package]
-version = "0.3.0-proto"
+version = "0.4.0-proto"
 edition = "2021"
 rust-version = "1.92"
 license = "MIT"

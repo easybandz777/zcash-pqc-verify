@@ -334,7 +334,7 @@ checksum = "00d174d5400e5e8fd687ad1049e2f578285fa914201b1af7e8b112a4546bd826"
 [[package]]
 name = "f4jumble"
 version = "0.1.2"
-source = "git+https://github.com/zcash/librustzcash?rev=8b64dad157#8b64dad157d4119c081f944128f9b2882e03abbf"
+source = "git+https://github.com/zcash/librustzcash?rev=8b64dad157d4119c081f944128f9b2882e03abbf#8b64dad157d4119c081f944128f9b2882e03abbf"
 dependencies = [
  "blake2b_simd",
 ]
@@ -585,7 +585,7 @@ dependencies = [
 [[package]]
 name = "pczt"
 version = "0.11.0"
-source = "git+https://github.com/zcash/librustzcash?rev=8b64dad157#8b64dad157d4119c081f944128f9b2882e03abbf"
+source = "git+https://github.com/zcash/librustzcash?rev=8b64dad157d4119c081f944128f9b2882e03abbf#8b64dad157d4119c081f944128f9b2882e03abbf"
 dependencies = [
  "getset",
  "postcard",
@@ -1079,7 +1079,7 @@ dependencies = [
 
 [[package]]
 name = "zcash-cbom"
-version = "0.3.0-proto"
+version = "0.4.0-proto"
 dependencies = [
  "hex",
  "proc-macro2",
@@ -1094,7 +1094,7 @@ dependencies = [
 
 [[package]]
 name = "zcash-pqc-kat"
-version = "0.3.0-proto"
+version = "0.4.0-proto"
 dependencies = [
  "hex",
  "serde",
@@ -1104,7 +1104,7 @@ dependencies = [
 
 [[package]]
 name = "zcash-pqc-kat-upstream"
-version = "0.3.0-proto"
+version = "0.4.0-proto"
 dependencies = [
  "bech32",
  "f4jumble",
@@ -1122,7 +1122,7 @@ dependencies = [
 [[package]]
 name = "zcash_address"
 version = "0.15.1"
-source = "git+https://github.com/zcash/librustzcash?rev=8b64dad157#8b64dad157d4119c081f944128f9b2882e03abbf"
+source = "git+https://github.com/zcash/librustzcash?rev=8b64dad157d4119c081f944128f9b2882e03abbf#8b64dad157d4119c081f944128f9b2882e03abbf"
 dependencies = [
  "bech32",
  "bs58",
@@ -1135,7 +1135,7 @@ dependencies = [
 [[package]]
 name = "zcash_encoding"
 version = "0.6.0"
-source = "git+https://github.com/zcash/librustzcash?rev=8b64dad157#8b64dad157d4119c081f944128f9b2882e03abbf"
+source = "git+https://github.com/zcash/librustzcash?rev=8b64dad157d4119c081f944128f9b2882e03abbf#8b64dad157d4119c081f944128f9b2882e03abbf"
 dependencies = [
  "corez",
  "hex",
@@ -1158,7 +1158,7 @@ dependencies = [
 [[package]]
 name = "zcash_protocol"
 version = "0.12.1"
-source = "git+https://github.com/zcash/librustzcash?rev=8b64dad157#8b64dad157d4119c081f944128f9b2882e03abbf"
+source = "git+https://github.com/zcash/librustzcash?rev=8b64dad157d4119c081f944128f9b2882e03abbf#8b64dad157d4119c081f944128f9b2882e03abbf"
 dependencies = [
  "corez",
  "document-features",
@@ -1185,7 +1185,7 @@ dependencies = [
 [[package]]
 name = "zcash_transparent"
 version = "0.13.1"
-source = "git+https://github.com/zcash/librustzcash?rev=8b64dad157#8b64dad157d4119c081f944128f9b2882e03abbf"
+source = "git+https://github.com/zcash/librustzcash?rev=8b64dad157d4119c081f944128f9b2882e03abbf#8b64dad157d4119c081f944128f9b2882e03abbf"
 dependencies = [
  "bip32",
  "corez",

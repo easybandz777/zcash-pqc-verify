@@ -4,7 +4,7 @@
 
 ## What an outside reviewer can check
 
-[Zkignal described the review problem](https://forum.zcashcommunity.com/t/60581/15) after seeing the initial example. The team already knew why it had forked the wallet crates. An outside reviewer needs to see the exact change. [Zkignal confirmed the three counts](https://forum.zcashcommunity.com/t/60401/11) from their own records and suggested a comparison link and clearer checksum labels. They explicitly said they do not use the tool in releases. [Follow the 14 package moves into the fork](FORK.md).
+[Zkignal described the review problem](https://forum.zcashcommunity.com/t/60581/15) after seeing the initial example. The team already knew why it had forked the wallet crates. An outside reviewer needs to see the exact change. [Zkignal confirmed the three counts](https://forum.zcashcommunity.com/t/60401/11) from their side and suggested a comparison link and clearer checksum labels. They explicitly said they do not use the tool in releases. [Follow the 14 package moves into the fork](FORK.md).
 
 | Review question | Evidence |
 | --- | --- |
@@ -14,6 +14,8 @@
 | Does a dependency track a branch? | Neither Zignal input in case 01 uses a branch selector. [The synthetic example](reviewer.md#git-branch-warnings) switches to a named branch at the same commit. The Android example below uses a default branch. |
 
 ## Four checks against the source
+
+Numbers match case IDs in [pins.json](pins.json).
 
 ### 01 · Zignal moves 14 packages to a fork
 

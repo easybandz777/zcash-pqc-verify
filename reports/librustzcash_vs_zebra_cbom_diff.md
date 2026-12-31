@@ -1,12 +1,12 @@
-# Zcash Cross-Implementation Cryptographic Drift Report (CycloneDX 1.6 CBOM)
+# Lockfile version differences for selected crates (CycloneDX 1.6 CBOM)
 
-Compared `zcash/librustzcash@8b64dad157` with `ZcashFoundation/zebra@42a0218c69`. Among shared classified crates, **20** have identical version sets and **17** differ.
+Compared `zcash/librustzcash@8b64dad157d4119c081f944128f9b2882e03abbf` with `ZcashFoundation/zebra@42a0218c6989c665aa28cce9c634e9777cbb8bc8`. Among shared classified crates, **20** have identical version sets and **17** differ.
 
-The pinned corpus has SHA-256 `43f8068be036dbf5219d756b86d7c463d07f0b75f08ec7a58e842ea011b31e28`.
+The pinned corpus has SHA-256 `c8a0864dcf1730349b935333ecbf504fc7bdf0aaf30c47c423b4f0818b36aedc`.
 
-## 1. Cross-Implementation Cryptographic Version Drift
+## 1. Lockfile version differences for selected crates
 
-| Crate | `zcash/librustzcash@8b64dad157` | `ZcashFoundation/zebra@42a0218c69` |
+| Crate | `zcash/librustzcash@8b64dad157d4119c081f944128f9b2882e03abbf` | `ZcashFoundation/zebra@42a0218c6989c665aa28cce9c634e9777cbb8bc8` |
 |---|---|---|
 | `blake2b_simd` | `1.0.2` | `1.0.4` |
 | `blake2s_simd` | `1.0.2` | `1.0.4` |
@@ -30,7 +30,7 @@ The pinned corpus has SHA-256 `43f8068be036dbf5219d756b86d7c463d07f0b75f08ec7a58
 
 Each line shows a shortest Cargo.lock path from a local package to one duplicate version. Paths stop at other local packages, which have their own entries. Lockfiles include optional and development dependencies. Runtime use requires separate confirmation.
 
-### `zcash/librustzcash@8b64dad157`
+### `zcash/librustzcash@8b64dad157d4119c081f944128f9b2882e03abbf`
 
 #### `ripemd@0.1.3`
 
@@ -79,7 +79,7 @@ Each line shows a shortest Cargo.lock path from a local package to one duplicate
 
 - `zcash_client_backend@0.26.0 → arti-client@0.49.0 → tor-llcrypto@0.49.0 → sha3@0.12.0`
 
-### `ZcashFoundation/zebra@42a0218c69`
+### `ZcashFoundation/zebra@42a0218c6989c665aa28cce9c634e9777cbb8bc8`
 
 #### `ripemd@0.1.3`
 

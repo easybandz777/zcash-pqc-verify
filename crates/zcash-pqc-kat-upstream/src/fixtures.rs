@@ -4,8 +4,8 @@
 use bech32::Hrp;
 use zcash_address::unified::Bech32mZip316;
 use zcash_pqc_kat::{
-    build_reference_manifest, encode_valid_ua_pq_p2sh_tlv, sha256_hex, NegativeCorpusManifest,
-    NegativeVector, RejectionClass, TargetComponent, PIN, PQ_SCHEME_BONSAI,
+    encode_valid_ua_pq_p2sh_tlv, sha256_hex, NegativeCorpusManifest, NegativeVector,
+    RejectionClass, TargetComponent, MANIFEST_SCHEMA, PIN, PQ_SCHEME_BONSAI,
 };
 use zcash_transparent::bundle::pq::{bonsai::PUBLIC_KEY_BYTES, Commitment};
 
@@ -46,7 +46,8 @@ fn case(
     description: &str,
     input: Vec<u8>,
     class: RejectionClass,
-    pattern: &str,
+    upstream_result: &str,
+    local_policy_result: Option<&str>,
 ) -> NegativeVector {
     let (prefix, reference) = match target {
         TargetComponent::UnifiedAddress => ("ua", "components/zcash_address/src/kind/unified.rs"),
@@ -61,14 +62,15 @@ fn case(
         reproducer_cmd: format!("cargo run --locked -p zcash-pqc-kat-upstream -- replay corpus/negative/manifest.json --only {id}"),
         vector_id: id,
         target_component: target,
-        upstream_reference: reference.into(),
+        upstream_reference: Some(reference.into()),
         upstream_commit: PIN.into(),
         mutation_class: mutation.into(),
         description: description.into(),
         input_hex: hex::encode(&input),
         sha256: sha256_hex(&input),
         expected_rejection_class: class,
-        expected_upstream_error_pattern: pattern.into(),
+        upstream_result: Some(upstream_result.into()),
+        local_policy_result: local_policy_result.map(String::from),
     }
 }
 
@@ -90,18 +92,20 @@ fn addresses() -> Result<Vec<NegativeVector>, String> {
             id,
             desc,
             input,
-            RejectionClass::ParseError,
+            RejectionClass::ContainerDecodeError,
             pattern,
+            None,
         )
     };
     let policy = |id, input| {
         case(
             TargetComponent::UnifiedAddress,
             id,
-            "Both decoders preserve the scheme. The local NU8 payment policy requires Bonsai.",
+            "Both entry points in zcash_address preserve the scheme. The local NU8 payment policy requires Bonsai.",
             input,
-            RejectionClass::VerificationOrConsensusError,
-            "Ok(PqP2sh) -> local::UndefinedScheme",
+            RejectionClass::LocalPolicyError,
+            "Ok(PqP2sh)",
+            Some("local::UndefinedScheme"),
         )
     };
     Ok(vec![
@@ -185,18 +189,20 @@ fn transactions() -> Result<Vec<NegativeVector>, String> {
             id,
             desc,
             input,
-            RejectionClass::ParseError,
+            RejectionClass::ContainerDecodeError,
             "pczt::ParseError::NonCanonical",
+            None,
         )
     };
-    let threshold = |id, input, pattern| {
+    let key_count = |id, desc, input, pattern| {
         case(
             TargetComponent::PcztV3Threshold,
             id,
-            "Canonical PCZT. The ZIP 48 threshold body check rejects this key count.",
+            desc,
             input,
-            RejectionClass::VerificationOrConsensusError,
+            RejectionClass::BodyParseError,
             pattern,
+            None,
         )
     };
     Ok(vec![
@@ -205,8 +211,9 @@ fn transactions() -> Result<Vec<NegativeVector>, String> {
             "trailing",
             "Extra byte after the last bundle.",
             trailing,
-            RejectionClass::ParseError,
+            RejectionClass::ContainerDecodeError,
             "pczt::ParseError::TrailingData",
+            None,
         ),
         parse(
             "varint",
@@ -228,13 +235,15 @@ fn transactions() -> Result<Vec<NegativeVector>, String> {
             "Present transparent bundle with four empty lists.",
             replace(bundles, &[1, 0, 0, 0, 0]),
         ),
-        threshold(
+        key_count(
             "threshold-1",
+            "Canonical PCZT. The ZIP 48 key-count check rejects n=1 (below 2).",
             threshold_pczt(&canonical, 1)?,
             "Ok(Pczt) -> ThresholdBodyError::KeyCount(1)",
         ),
-        threshold(
+        key_count(
             "threshold-21",
+            "Canonical PCZT. The ZIP 48 key-count check rejects n=21 (exceeds 20).",
             threshold_pczt(&canonical, 21)?,
             "Ok(Pczt) -> ThresholdBodyError::KeyCount(21)",
         ),
@@ -242,8 +251,13 @@ fn transactions() -> Result<Vec<NegativeVector>, String> {
 }
 
 pub(super) fn manifest() -> Result<NegativeCorpusManifest, String> {
-    let mut manifest = build_reference_manifest();
-    manifest.vectors.extend(addresses()?);
-    manifest.vectors.extend(transactions()?);
-    Ok(manifest)
+    let mut vectors = addresses()?;
+    vectors.extend(transactions()?);
+    Ok(NegativeCorpusManifest {
+        schema: MANIFEST_SCHEMA.into(),
+        corpus_version: env!("CARGO_PKG_VERSION").into(),
+        upstream_repo: "zcash/librustzcash".into(),
+        upstream_commit: PIN.into(),
+        vectors,
+    })
 }

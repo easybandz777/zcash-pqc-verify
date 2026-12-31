@@ -15,15 +15,15 @@ use zcash_address::{
     ParseError as AddressError, ZcashAddress,
 };
 use zcash_pqc_kat::{
-    encode_valid_ua_pq_p2sh_tlv, replay_manifest_file, sha256_hex, validate_ua_pq_p2sh_tlv,
-    NegativeCorpusManifest, NegativeVector, RejectionClass, TargetComponent,
+    encode_valid_ua_pq_p2sh_tlv, sha256_hex, validate_ua_pq_p2sh_tlv, NegativeCorpusManifest,
+    NegativeVector, RejectionClass, TargetComponent,
 };
 use zcash_script::script::Code;
 use zcash_transparent::bundle::pq::threshold::{ThresholdBody, ThresholdBodyError};
 
 mod fixtures;
 
-type Outcome = (RejectionClass, String);
+type Outcome = (RejectionClass, String, Option<String>);
 
 fn decode_address(bytes: &[u8]) -> Result<Result<PqScheme, UaError>, String> {
     let text = std::str::from_utf8(bytes).map_err(|e| e.to_string())?;
@@ -81,10 +81,14 @@ fn address_outcome(bytes: &[u8]) -> Result<Outcome, String> {
             let (class, _) = validate_ua_pq_p2sh_tlv(&item)
                 .err()
                 .ok_or("address also passed the local payment policy")?;
-            return Ok((class, "Ok(PqP2sh) -> local::UndefinedScheme".into()));
+            return Ok((
+                class,
+                "Ok(PqP2sh)".into(),
+                Some("local::UndefinedScheme".into()),
+            ));
         }
     };
-    Ok((RejectionClass::ParseError, pattern.into()))
+    Ok((RejectionClass::ContainerDecodeError, pattern.into(), None))
 }
 
 fn pczt_outcome(bytes: &[u8], check_body: bool) -> Result<Outcome, String> {
@@ -98,10 +102,11 @@ fn pczt_outcome(bytes: &[u8], check_body: bool) -> Result<Outcome, String> {
         let code = Code(body.clone());
         return match ThresholdBody::parse(&code) {
             Err(ThresholdBodyError::KeyCount(n)) => Ok((
-                RejectionClass::VerificationOrConsensusError,
+                RejectionClass::BodyParseError,
                 format!("Ok(Pczt) -> ThresholdBodyError::KeyCount({n})"),
+                None,
             )),
-            _ => Err("expected threshold key count rejection".into()),
+            _ => Err("expected ZIP 48 key count rejection".into()),
         };
     }
     let pattern = match parsed {
@@ -110,21 +115,26 @@ fn pczt_outcome(bytes: &[u8], check_body: bool) -> Result<Outcome, String> {
         Err(other) => return Err(format!("unexpected PCZT error {other:?}")),
         Ok(_) => return Err("unexpected PCZT acceptance".into()),
     };
-    Ok((RejectionClass::ParseError, pattern.into()))
+    Ok((RejectionClass::ContainerDecodeError, pattern.into(), None))
 }
 
 fn check(v: &NegativeVector) -> Result<Outcome, String> {
     let bytes = hex::decode(&v.input_hex).map_err(|e| e.to_string())?;
-    let (class, pattern) = match v.target_component {
+    let (class, upstream, local) = match v.target_component {
         TargetComponent::UnifiedAddress => address_outcome(&bytes),
         TargetComponent::PcztV3 => pczt_outcome(&bytes, false),
         TargetComponent::PcztV3Threshold => pczt_outcome(&bytes, true),
-        _ => return Err("expected a wire case".into()),
+        _ => return Err("expected an upstream wire case".into()),
     }?;
-    if class != v.expected_rejection_class || pattern != v.expected_upstream_error_pattern {
-        return Err(format!("rejection drift, got {class:?} {pattern}"));
+    if class != v.expected_rejection_class
+        || v.upstream_result.as_deref() != Some(upstream.as_str())
+        || v.local_policy_result != local
+    {
+        return Err(format!(
+            "rejection drift, got {class:?} upstream={upstream} local={local:?}"
+        ));
     }
-    Ok((class, pattern))
+    Ok((class, upstream, local))
 }
 
 fn replay(path: &Path, only: Option<&str>, out: Option<&Path>) -> Result<(), String> {
@@ -134,48 +144,34 @@ fn replay(path: &Path, only: Option<&str>, out: Option<&Path>) -> Result<(), Str
         return Err("manifest differs from pinned fixtures, digests or expectations".into());
     }
     let mut observations = Vec::new();
-    let mut models = 0;
     for v in &data.vectors {
         if only.is_some_and(|id| id != v.vector_id) {
             continue;
         }
-        match v.target_component {
-            TargetComponent::Zip273UaPqP2shTlv | TargetComponent::PcztV3PqThresholdMap => {
-                models += 1
-            }
-            _ => {
-                let (class, pattern) = check(v).map_err(|e| format!("{}: {e}", v.vector_id))?;
-                observations.push(json!({
-                    "vector_id": v.vector_id,
-                    "input_sha256": v.sha256,
-                    "observed_class": class,
-                    "observed_pattern": pattern,
-                }));
-            }
-        }
+        let (class, upstream, local) = check(v).map_err(|e| format!("{}: {e}", v.vector_id))?;
+        observations.push(json!({
+            "vector_id": v.vector_id,
+            "input_sha256": v.sha256,
+            "observed_class": class,
+            "upstream_result": upstream,
+            "local_policy_result": local,
+        }));
     }
     let wire = observations.len();
-    if models + wire == 0 {
+    if wire == 0 {
         return Err("no matching vector".into());
-    }
-    if models != 0 {
-        let report = replay_manifest_file(path, only)?;
-        if !report.passed || report.matched_vectors != models {
-            return Err(format!("model mismatches: {:?}", report.failures));
-        }
     }
     if let Some(dest) = out {
         let evidence = json!({
-            "schema": "zcash.pqc.replay/1",
+            "schema": "zcash.pqc.replay/2",
             "manifest_sha256": sha256_hex(&raw),
             "upstream_commit": data.upstream_commit,
-            "offline_matched": models,
             "wire_observations": observations,
         });
         let json = serde_json::to_string_pretty(&evidence).map_err(|e| e.to_string())?;
         fs::write(dest, format!("{json}\n")).map_err(|e| e.to_string())?;
     }
-    println!("Matched {wire} wire cases and {models} offline cases.");
+    println!("Matched {wire} upstream wire cases.");
     Ok(())
 }
 
@@ -235,10 +231,10 @@ mod tests {
             .find(|v| v.mutation_class == "trailing")
             .expect("trailing data");
         check(case)?;
-        case.expected_rejection_class = RejectionClass::VerificationOrConsensusError;
+        case.expected_rejection_class = RejectionClass::BodyParseError;
         assert!(check(case).is_err());
-        case.expected_rejection_class = RejectionClass::ParseError;
-        case.expected_upstream_error_pattern = "pczt::ParseError::NonCanonical".into();
+        case.expected_rejection_class = RejectionClass::ContainerDecodeError;
+        case.upstream_result = Some("pczt::ParseError::NonCanonical".into());
         assert!(check(case).is_err());
         Ok(())
     }
